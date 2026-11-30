@@ -12,6 +12,7 @@ apps/api/storage/logs/*
 apps/api/storage/app/private/livewire-tmp
 apps/api/storage/framework/testing
 datasets
+reports
 artifacts
 *.pt
 *.onnx

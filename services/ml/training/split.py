@@ -1,9 +1,9 @@
-"""Reading and verifying a materialized dataset before a training run touches it.
+"""Reading and verifying a materialized dataset before training or evaluation uses it.
 
 Training consumes only what the split stage wrote: the Ultralytics `data.yaml` and the
 split manifest. The manifest is checked for internal consistency and no source panorama
-may appear in more than one split, so a leaked dataset is refused before any training
-starts. Nothing here imports the runtime service, FastAPI, or a database.
+may appear in more than one split, so a leaked dataset is refused before any training or
+evaluation starts. Nothing here imports the runtime service, FastAPI, or a database.
 """
 
 import json
@@ -342,7 +342,7 @@ def _reject_leakage(manifest: SplitManifest) -> None:
             if panorama in panorama_owner and panorama_owner[panorama] != split:
                 raise TrainingError(
                     f"source panorama '{panorama}' spans splits "
-                    f"'{panorama_owner[panorama]}' and '{split}'; refusing to train on "
+                    f"'{panorama_owner[panorama]}' and '{split}'; refusing to use "
                     "a leaked dataset"
                 )
             panorama_owner[panorama] = split
@@ -351,7 +351,7 @@ def _reject_leakage(manifest: SplitManifest) -> None:
             if image in image_owner and image_owner[image] != split:
                 raise TrainingError(
                     f"crop '{image}' spans splits '{image_owner[image]}' and '{split}'; "
-                    "refusing to train on a leaked dataset"
+                    "refusing to use a leaked dataset"
                 )
             image_owner[image] = split
 
@@ -525,7 +525,7 @@ def _verify_content(
     if computed != manifest.content_digest:
         raise TrainingError(
             f"dataset content digest {computed} does not match the split manifest's "
-            f"{manifest.content_digest}; refusing to train on a dataset whose images "
+            f"{manifest.content_digest}; refusing to use a dataset whose images "
             "or labels changed after it was split"
         )
 
@@ -542,5 +542,5 @@ def _verify_digest(manifest: SplitManifest) -> None:
         raise TrainingError(
             f"split manifest digest {manifest.digest} does not match its recorded "
             f"dataset, content, seed, ratios, and split membership ({computed}); "
-            "refusing to train on a dataset that changed after it was split"
+            "refusing to use a dataset that changed after it was split"
         )

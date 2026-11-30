@@ -13,6 +13,7 @@ services/ml/.venv/
 services/ml/**/__pycache__/
 
 datasets/
+reports/
 artifacts/*
 !artifacts/.gitkeep
 *.pt
