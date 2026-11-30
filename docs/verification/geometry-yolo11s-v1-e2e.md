@@ -92,8 +92,54 @@ for these shapes; the geometry mapping is resolved, and no heritage object is fa
 ```
 
 The session stayed in `exploration`; its write token still matched, no activity event was
-created, and exactly one inference run was recorded for it. The run uses the version’s
-seeded class mappings, so the response is not relying on a fake ML service.
+created, and the proof recorded two successful inference runs (19 and 20). The run uses
+the version’s seeded class mappings, so the response is not relying on a fake ML service.
+
+## Frontend readiness
+
+A browser-style preflight from a different origin was accepted:
+
+```text
+OPTIONS /api/v1/learning-sessions/59/ml-predictions
+Origin: http://localhost:5173
+Access-Control-Request-Method: POST
+Access-Control-Request-Headers: authorization,content-type,x-session-write-token
+
+204 No Content
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Methods: POST
+Access-Control-Allow-Headers: authorization,content-type,x-session-write-token
+```
+
+The actual `POST` also returned `201` with `Access-Control-Allow-Origin: *`, so a browser
+frontend on another local port can call Laravel directly. The OpenAPI contract already
+requires the fields the frontend needs:
+
+- `Authorization: Bearer <token>` from `POST /api/v1/auth/login`.
+- `X-Session-Write-Token` from the active/created learning session.
+- `multipart/form-data` with `image`, `panorama_node_id`, `camera_yaw`,
+  `camera_pitch`, and `camera_fov`.
+- A session in `exploration`; other phases answer `409`.
+- Response detections carry `class`, `confidence`, `bounding_box`, `geometry_shape`, and
+  `heritage_mappings`.
+
+Frontend caveats:
+
+- Send the Bearer token, not cookies. The default CORS policy is `*`; a credentialed
+  request would be rejected by the browser.
+- Do not call the ML service on port 8001 directly. The frontend calls Laravel only.
+- `GET /api/v1/me/learning-sessions/active` issues a fresh write token and invalidates
+  the previous one, so the frontend must keep the latest token and not refresh it while a
+  prediction is in flight.
+- The API accepts images up to 5 MB and 4096×4096; send a JPEG/PNG/WebP viewport.
+- Predictions are not continuous real-time inference. Send on a user action, not every
+  animation frame.
+- Production should restrict the wildcard CORS origin and raise the preflight cache time;
+  that belongs to Phase 17 hardening.
+
+No frontend application exists in this checkout, so browser UI behavior itself has not
+been exercised. The backend contract, CORS preflight, real prediction, persistence, and
+mapping resolution have been.
 
 ## Not proven here
 
@@ -104,5 +150,5 @@ seeded class mappings, so the response is not relying on a fake ML service.
 
 ## Local cleanup
 
-The proof created local development records: session 59 and inference run 19. They can be
-deleted when the dev database is reset; they are not seed data.
+The proof created local development records: session 59 and inference runs 19 and 20.
+They can be deleted when the dev database is reset; they are not seed data.
