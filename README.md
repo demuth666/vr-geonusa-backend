@@ -140,8 +140,10 @@ The V1 geometry detector's eight class keys are seeded explicitly, after
 docker compose exec -T api php artisan db:seed --class=GeometryDetectorSeeder --force
 ```
 
-The seeder is idempotent and is not part of `DatabaseSeeder`. A class key that is not
-mapped stays a stored detection with `geometry_shape: null`; it is never guessed.
+The seeder is idempotent and is not part of `DatabaseSeeder`. Its version must match the
+ML service's `ML_MODEL_VERSION`, because mappings are scoped to one model version; update
+the constant when serving a different artifact. A class key that is not mapped stays a
+stored detection with `geometry_shape: null`; it is never guessed.
 
 ## Dataset preparation
 
