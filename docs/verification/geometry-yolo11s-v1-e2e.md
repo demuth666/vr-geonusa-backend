@@ -91,9 +91,11 @@ for these shapes; the geometry mapping is resolved, and no heritage object is fa
 }
 ```
 
-The session stayed in `exploration`; its write token still matched, no activity event was
-created, and the proof recorded two successful inference runs (19 and 20). The run uses
-the version’s seeded class mappings, so the response is not relying on a fake ML service.
+The session stayed in `exploration`; its write token still matched, the first prediction
+created no activity event, and the proof ultimately recorded seven successful inference
+runs (the first, 19, is shown). The later UI navigation and material view created the
+expected activity events. The run uses the version’s seeded class mappings, so the
+response is not relying on a fake ML service.
 
 ## Frontend readiness
 
@@ -137,9 +139,67 @@ Frontend caveats:
 - Production should restrict the wildcard CORS origin and raise the preflight cache time;
   that belongs to Phase 17 hardening.
 
-No frontend application exists in this checkout, so browser UI behavior itself has not
-been exercised. The backend contract, CORS preflight, real prediction, persistence, and
-mapping resolution have been.
+No frontend application lives in this backend checkout. The student frontend is a
+separate repository, and its UI was exercised end to end as described below.
+
+## Frontend UI end-to-end
+
+The student frontend at `C:\Users\Administrator\Projects\vr-geonusa-frontend` was
+connected to the local stack (`VITE_API_MODE=real`, Vite proxy to Laravel on `:8000`).
+The first real prediction exposed a contract drift:
+
+- the backend had moved to `geometry_shape` + `heritage_mappings` per detection
+  (contract v0.11.0),
+- the frontend still read the old `heritage_object` + `geometry_mappings` fields
+  (contract v0.10.0), so it dropped every real detection.
+
+The frontend was fixed on branch `fix/backend-ml-contract` (commit `b3f8b03`): the copied
+contract was refreshed, `BackendMlDetection` was updated, and `mapMlPrediction` now maps
+the node-scoped `heritage_mappings` to the UI's detection view model. A regression test
+uses the real geometry-detector response, including an unmapped shape that must not be
+shown.
+
+The resulting UI flow was run in headless Edge against the real Laravel and ML services:
+
+```text
+login (student@example.test)
+→ active session 59 (exploration)
+→ panorama node 274 (Stupa Induk)
+→ Identifikasi
+→ prediction overlay: Stupa, confidence 28%
+→ Pelajari Bentuk
+→ material overlay: "Dapat didekati sebagai setengah bola"
+```
+
+The page reported no console or page errors. The material overlay also showed backend
+progress at 33%. Screenshot:
+
+![Stupa identification and geometry material overlay](geometry-yolo11s-v1-ui.png)
+
+Frontend checks after the fix:
+
+```text
+npm run typecheck   passed
+npm run lint        passed
+npm test            34 passed
+npm run build       passed
+```
+
+Local setup used for the run, not committed to the backend repository:
+
+- the bucket was empty, so the three panorama files already present in the frontend's
+  `public/panorama/` were uploaded to MinIO under
+  `panoramas/borobudur/{stupa-induk,pelataran-timur,pelataran-barat}.jpg`;
+- the manually created development session 59 was given the published Learning Experience
+  Revision 17 so the progress endpoint could calculate 33%.
+
+Caveat: a separate run used the real WebGL canvas and produced a valid `201` prediction,
+but the tested viewport angles yielded no mapped Stupa detection. The overlay and material
+proof above therefore substituted a data URL of the same panorama for
+`scene.canvas.toDataURL`. Login, session discovery, navigation, the Vite proxy, the
+multipart prediction, the adapter mapping, and the material fetch were all real. On a real
+device the student can aim the viewport at the object; this headless limitation is about
+the test harness and model sensitivity, not the API wiring.
 
 ## Not proven here
 
@@ -150,5 +210,7 @@ mapping resolution have been.
 
 ## Local cleanup
 
-The proof created local development records: session 59 and inference runs 19 and 20.
-They can be deleted when the dev database is reset; they are not seed data.
+The proof created local development records: session 59, seven inference runs, three
+activity events, and the session's revision-17 assignment. They can be deleted when the
+dev database is reset; they are not seed data. The MinIO panorama objects and the
+frontend-checkout changes are also local development state.
