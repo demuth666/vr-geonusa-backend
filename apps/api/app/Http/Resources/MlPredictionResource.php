@@ -2,13 +2,14 @@
 
 namespace App\Http\Resources;
 
-use App\Domain\Geometry\Models\GeometryShape;
-use App\Domain\Heritage\Models\HeritageObject;
+use App\Http\Resources\Concerns\FormatsGeometryResolution;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class MlPredictionResource extends JsonResource
 {
+    use FormatsGeometryResolution;
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -16,22 +17,7 @@ class MlPredictionResource extends JsonResource
             ->keyBy('class_key')
             ->map(fn ($classMapping) => $classMapping->geometryShape);
 
-        $heritageMappingsByShapeId = [];
-
-        foreach ($this->panoramaNode->annotations as $annotation) {
-            $heritageObject = $annotation->heritageObject;
-
-            if ($heritageObject === null) {
-                continue;
-            }
-
-            foreach ($heritageObject->geometryMappings as $mapping) {
-                $heritageMappingsByShapeId[$mapping->geometry_shape_id][] = [
-                    'heritage_object' => $this->heritageObject($heritageObject),
-                    'semantics' => $mapping->semantics,
-                ];
-            }
-        }
+        $heritageMappingsByShapeId = $this->heritageMappingsByShapeForNode($this->panoramaNode);
 
         return [
             'model_version' => $this->modelVersion->version,
@@ -44,34 +30,12 @@ class MlPredictionResource extends JsonResource
                     'class' => $detection->class_key,
                     'confidence' => $detection->confidence,
                     'bounding_box' => $detection->bounding_box,
-                    'geometry_shape' => $geometryShape ? $this->geometryShape($geometryShape) : null,
+                    'geometry_shape' => $geometryShape ? $this->formatGeometryShape($geometryShape) : null,
                     'heritage_mappings' => $geometryShape
                         ? ($heritageMappingsByShapeId[$geometryShape->id] ?? [])
                         : [],
                 ];
             })->all(),
-        ];
-    }
-
-    /** @return array<string, mixed> */
-    private function geometryShape(GeometryShape $geometryShape): array
-    {
-        return [
-            'id' => $geometryShape->id,
-            'name' => $geometryShape->name,
-            'slug' => $geometryShape->slug,
-            'description' => $geometryShape->description,
-        ];
-    }
-
-    /** @return array<string, mixed> */
-    private function heritageObject(HeritageObject $heritageObject): array
-    {
-        return [
-            'id' => $heritageObject->id,
-            'name' => $heritageObject->name,
-            'slug' => $heritageObject->slug,
-            'description' => $heritageObject->description,
         ];
     }
 }

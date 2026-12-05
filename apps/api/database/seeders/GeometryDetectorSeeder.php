@@ -21,7 +21,7 @@ class GeometryDetectorSeeder extends Seeder
 {
     public const MODEL_KEY = 'geometry-detector';
 
-    public const MODEL_VERSION = 'geometry-yolo11s-v1';
+    public const MODEL_VERSION = 'geometry-yolo11s-v2';
 
     /** @var array<string, string> Detector class key to Geometry Shape slug. */
     public const CLASS_MAPPINGS = [

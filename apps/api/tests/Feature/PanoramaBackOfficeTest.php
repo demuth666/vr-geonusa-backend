@@ -280,4 +280,23 @@ class PanoramaBackOfficeTest extends TestCase
             Storage::disk('s3')->assertExists($path);
         }
     }
+
+    public function test_panorama_link_form_renders_visual_360_picker_for_source_node(): void
+    {
+        $link = PanoramaLink::query()->with(['sourceNode', 'targetNode'])->firstOrFail();
+
+        $this->actingAs($this->createUser(UserRole::SuperAdmin));
+
+        $modalHtml = Livewire::test(ManagePanoramaLinks::class)
+            ->mountAction(TestAction::make('edit')->table($link))
+            ->getMountedActionModalHtml();
+
+        $this->assertStringContainsString('Pilih Posisi Tautan pada Panorama 360°', $modalHtml);
+        $this->assertStringContainsString($link->sourceNode->panoramaUrl(), $modalHtml);
+        $this->assertStringContainsString('mountedActions.0.data.yaw', $modalHtml);
+        $this->assertStringContainsString('Maju (0°)', $modalHtml);
+        $this->assertStringContainsString('Mundur (180°)', $modalHtml);
+        $this->assertStringContainsString('Kiri (-90°)', $modalHtml);
+        $this->assertStringContainsString('Kanan (90°)', $modalHtml);
+    }
 }
