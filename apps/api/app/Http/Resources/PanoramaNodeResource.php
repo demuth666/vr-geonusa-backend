@@ -2,14 +2,19 @@
 
 namespace App\Http\Resources;
 
+use App\Http\Resources\Concerns\FormatsGeometryResolution;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class PanoramaNodeResource extends JsonResource
 {
+    use FormatsGeometryResolution;
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
+        $heritageMappingsByShapeId = $this->heritageMappingsByShapeForNode($this->resource);
+
         return [
             'id' => $this->id,
             'name' => $this->name,
@@ -45,6 +50,19 @@ class PanoramaNodeResource extends JsonResource
                     'slug' => $annotation->heritageObject->slug,
                 ],
             ])->values()->all(),
+            'geometry_hints' => $this->geometryHints
+                ->filter(fn ($hint) => $hint->geometryShape !== null)
+                ->map(fn ($hint) => [
+                    'id' => $hint->id,
+                    'class' => $hint->class_key,
+                    'confidence' => $hint->confidence,
+                    'yaw' => $hint->yaw,
+                    'pitch' => $hint->pitch,
+                    'width_deg' => $hint->width_deg,
+                    'height_deg' => $hint->height_deg,
+                    'geometry_shape' => $this->formatGeometryShape($hint->geometryShape),
+                    'heritage_mappings' => $heritageMappingsByShapeId[$hint->geometry_shape_id] ?? [],
+                ])->values()->all(),
         ];
     }
 }

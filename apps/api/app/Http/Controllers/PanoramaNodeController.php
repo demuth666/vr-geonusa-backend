@@ -13,7 +13,8 @@ class PanoramaNodeController extends Controller
             ->with([
                 'heritageArea.heritageSite',
                 'outgoingLinks.targetNode',
-                'annotations.heritageObject',
+                'annotations.heritageObject.geometryMappings',
+                'geometryHints.geometryShape',
             ])
             ->findOrFail($id);
 

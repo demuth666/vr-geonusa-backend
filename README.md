@@ -140,8 +140,10 @@ The V1 geometry detector's eight class keys are seeded explicitly, after
 docker compose exec -T api php artisan db:seed --class=GeometryDetectorSeeder --force
 ```
 
-The seeder is idempotent and is not part of `DatabaseSeeder`. A class key that is not
-mapped stays a stored detection with `geometry_shape: null`; it is never guessed.
+The seeder is idempotent and is not part of `DatabaseSeeder`. Its version must match the
+ML service's `ML_MODEL_VERSION`, because mappings are scoped to one model version; update
+the constant when serving a different artifact. A class key that is not mapped stays a
+stored detection with `geometry_shape: null`; it is never guessed.
 
 ## Dataset preparation
 
@@ -261,6 +263,37 @@ artifact path.
 
 The real-training test skips unless both the Ultralytics runtime and the base checkpoint
 are installed, and the orchestration tests substitute a trainer, so `pytest` runs without
+either.
+
+## Evaluation
+
+Evaluate a versioned detector on the materialized test split, outside the runtime API:
+
+```bash
+cd services/ml
+python -m evaluation --dataset ../../datasets/borobudur \
+  --artifact ../../artifacts/geometry-yolo11s-v1/best.pt \
+  --model-version geometry-yolo11s-v1
+```
+
+The run verifies the split manifest, content digest, `data.yaml`, and class catalog before
+loading the model, and refuses a model whose class names do not match the dataset. It
+defaults to the `test` split, a confidence floor of `0.25`, a matching IoU of `0.5`, a
+`640` image size, and CPU inference; `--split`, `--confidence`, `--iou`, `--image-size`,
+and `--device` change those inputs. Matching is class-agnostic and greedy by descending
+confidence at or above the IoU threshold. A cross-class match is recorded in the confusion
+matrix and counts as a false positive for the predicted class and a false negative for the
+annotated class.
+
+Unless `--output` names another path, the report lands in the ignored
+`reports/<model-version>/evaluation-<split>.json`. It records the artifact checksum, the
+dataset/content/split digests, the split and threshold configuration, runtime versions,
+the split's class distribution, the confusion matrix, per-class precision/recall/F1, and
+macro F1. The per-class metrics and the matrix are always reported together; a single
+accuracy is never the output.
+
+Evaluating a real artifact needs the opt-in Ultralytics runtime and a materialized
+dataset. Orchestration and metric tests substitute a detector, so `pytest` runs without
 either.
 
 ## Verify
