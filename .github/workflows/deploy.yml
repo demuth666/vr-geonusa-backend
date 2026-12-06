@@ -1,0 +1,287 @@
+name: Build & Deploy Backend
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      build_ml:
+        description: "Paksa build ulang image ML (YOLO CPU-only)"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: deploy-backend-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  detect-changes:
+    name: Detect Service Changes
+    runs-on: ubuntu-24.04
+    outputs:
+      image_owner: ${{ steps.meta.outputs.image_owner }}
+      build_ml: ${{ steps.changes.outputs.build_ml }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Normalize image owner
+        id: meta
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "image_owner=${OWNER}" >> "$GITHUB_OUTPUT"
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3.4.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Determine whether ML image needs rebuild
+        id: changes
+        run: |
+          BUILD_ML="false"
+          BEFORE_SHA="${{ github.event.before }}"
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.build_ml }}" = "true" ]; then
+            echo "ML rebuild dipicu manual lewat workflow_dispatch."
+            BUILD_ML="true"
+          elif [ -n "${BEFORE_SHA}" ] && [ "${BEFORE_SHA}" != "0000000000000000000000000000000000000000" ] && git rev-parse --verify "${BEFORE_SHA}" >/dev/null 2>&1; then
+            if git diff --name-only "${BEFORE_SHA}" "${{ github.sha }}" | grep -Eq '^(services/ml/|infrastructure/docker/ml\.prod\.Dockerfile$)'; then
+              echo "Perubahan terdeteksi pada services/ml atau ml.prod.Dockerfile (${BEFORE_SHA}..${{ github.sha }})."
+              BUILD_ML="true"
+            fi
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            if git diff --name-only HEAD~1 HEAD | grep -Eq '^(services/ml/|infrastructure/docker/ml\.prod\.Dockerfile$)'; then
+              echo "Perubahan terdeteksi pada services/ml atau ml.prod.Dockerfile."
+              BUILD_ML="true"
+            fi
+          else
+            echo "Commit awal tanpa parent; membangun image ML."
+            BUILD_ML="true"
+          fi
+
+          if [ "$BUILD_ML" = "false" ]; then
+            if ! docker manifest inspect "${{ env.REGISTRY }}/${{ steps.meta.outputs.image_owner }}/vr-geonusa-ml:latest" >/dev/null 2>&1; then
+              echo "Image vr-geonusa-ml:latest belum ada di GHCR; melakukan bootstrap build ML."
+              BUILD_ML="true"
+            fi
+          fi
+
+          echo "build_ml=${BUILD_ML}" >> "$GITHUB_OUTPUT"
+
+  build-api:
+    name: Build & Push API Image
+    needs: detect-changes
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4.2.2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3.10.0
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3.4.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push API image
+        uses: docker/build-push-action@v6.18.0
+        with:
+          context: .
+          file: infrastructure/docker/api.prod.Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ needs.detect-changes.outputs.image_owner }}/vr-geonusa-api:latest
+            ${{ env.REGISTRY }}/${{ needs.detect-changes.outputs.image_owner }}/vr-geonusa-api:${{ github.sha }}
+          cache-from: type=gha,scope=vr-geonusa-api
+          cache-to: type=gha,mode=max,scope=vr-geonusa-api
+
+  build-ml:
+    name: Build & Push ML Image
+    needs: detect-changes
+    if: needs.detect-changes.outputs.build_ml == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4.2.2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3.10.0
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3.4.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push ML image (YOLO CPU-only)
+        uses: docker/build-push-action@v6.18.0
+        with:
+          context: .
+          file: infrastructure/docker/ml.prod.Dockerfile
+          push: true
+          build-args: |
+            INSTALL_YOLO=true
+          tags: |
+            ${{ env.REGISTRY }}/${{ needs.detect-changes.outputs.image_owner }}/vr-geonusa-ml:latest
+            ${{ env.REGISTRY }}/${{ needs.detect-changes.outputs.image_owner }}/vr-geonusa-ml:${{ github.sha }}
+          cache-from: type=gha,scope=vr-geonusa-ml
+          cache-to: type=gha,mode=max,scope=vr-geonusa-ml
+
+  deploy:
+    name: Deploy to VPS
+    needs:
+      - detect-changes
+      - build-api
+      - build-ml
+    if: >-
+      always() &&
+      needs.build-api.result == 'success' &&
+      (needs.build-ml.result == 'success' || needs.build-ml.result == 'skipped')
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4.2.2
+
+      - name: Sync compose & rollback files to VPS
+        uses: appleboy/scp-action@v1.0.1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          source: "docker-compose.prod.yml,rollback.sh"
+          target: ${{ secrets.VPS_APP_DIR }}
+
+      - name: Pull, restart, migrate, and verify healthcheck on VPS
+        uses: appleboy/ssh-action@v1.2.3
+        env:
+          GHCR_ACTOR: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_OWNER: ${{ needs.detect-changes.outputs.image_owner }}
+          COMMIT_SHA: ${{ github.sha }}
+          BUILD_ML: ${{ needs.detect-changes.outputs.build_ml }}
+          VPS_APP_DIR: ${{ secrets.VPS_APP_DIR }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          envs: GHCR_ACTOR,GHCR_TOKEN,IMAGE_OWNER,COMMIT_SHA,BUILD_ML,VPS_APP_DIR
+          script_stop: true
+          script: |
+            set -euo pipefail
+
+            cd "${VPS_APP_DIR}"
+            chmod +x rollback.sh
+
+            if [ ! -f .env ] || [ ! -f .env.api ]; then
+              echo "ERROR: File .env atau .env.api tidak ditemukan di ${VPS_APP_DIR}."
+              echo "Lengkapi setup satu kali sesuai DEPLOY.md terlebih dahulu."
+              exit 1
+            fi
+
+            cleanup() {
+              docker logout ghcr.io >/dev/null 2>&1 || true
+            }
+            trap cleanup EXIT
+
+            echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_ACTOR}" --password-stdin
+
+            export IMAGE_OWNER="${IMAGE_OWNER}"
+            export TAG="${COMMIT_SHA}"
+            if [ "${BUILD_ML}" = "true" ]; then
+              export ML_TAG="${COMMIT_SHA}"
+            else
+              export ML_TAG="latest"
+            fi
+
+            echo "Deploying backend: api=${TAG}, ml=${ML_TAG}"
+
+            docker compose -f docker-compose.prod.yml pull api
+            if [ "${BUILD_ML}" = "true" ] || ! docker image inspect "ghcr.io/${IMAGE_OWNER}/vr-geonusa-ml:${ML_TAG}" >/dev/null 2>&1; then
+              docker compose -f docker-compose.prod.yml pull ml
+            fi
+
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans
+
+            wait_healthy() {
+              local service="$1"
+              local timeout="${2:-120}"
+              local elapsed=0
+              local cid=""
+              local status=""
+              local state=""
+
+              cid=$(docker compose -f docker-compose.prod.yml ps -q "${service}")
+              if [ -z "${cid}" ]; then
+                echo "ERROR: Container untuk service '${service}' tidak ditemukan."
+                docker compose -f docker-compose.prod.yml ps -a
+                exit 1
+              fi
+
+              echo "Menunggu healthcheck '${service}' (timeout ${timeout}s)..."
+              while [ "${elapsed}" -lt "${timeout}" ]; do
+                state=$(docker inspect --format '{{.State.Status}}' "${cid}")
+                status=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "${cid}")
+
+                if [ "${status}" = "healthy" ]; then
+                  echo "OK: Service '${service}' sehat (${elapsed}s)."
+                  return 0
+                fi
+
+                if [ "${state}" = "exited" ] || [ "${state}" = "dead" ] || [ "${status}" = "unhealthy" ]; then
+                  echo "ERROR: Service '${service}' gagal sehat (state=${state}, health=${status})."
+                  echo "--- Healthcheck log ---"
+                  docker inspect --format '{{json .State.Health}}' "${cid}" || true
+                  echo ""
+                  echo "--- Container logs (${service}) ---"
+                  docker compose -f docker-compose.prod.yml logs --tail=80 "${service}" || true
+                  exit 1
+                fi
+
+                sleep 3
+                elapsed=$((elapsed + 3))
+              done
+
+              echo "ERROR: Timeout menunggu '${service}' menjadi healthy (state=${state}, health=${status})."
+              docker inspect --format '{{json .State.Health}}' "${cid}" || true
+              echo ""
+              docker compose -f docker-compose.prod.yml logs --tail=80 "${service}" || true
+              exit 1
+            }
+
+            wait_healthy api 120
+            wait_healthy ml 150
+
+            echo "Menjalankan migrasi database Laravel..."
+            docker compose -f docker-compose.prod.yml exec -T api php artisan migrate --force
+
+            echo "Verifikasi akhir endpoint /api/v1/health..."
+            docker compose -f docker-compose.prod.yml exec -T api \
+              php -r "exit(@file_get_contents('http://127.0.0.1:8000/api/v1/health') === false ? 1 : 0);"
+
+            printf '%s api=%s ml=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${TAG}" "${ML_TAG}" >> .deploy-history
+            tail -n 30 .deploy-history > .deploy-history.tmp && mv .deploy-history.tmp .deploy-history
+
+            echo "Membersihkan image Docker yang tidak terpakai..."
+            docker image prune -f
+
+            echo "Deploy backend selesai dan semua healthcheck sehat!"

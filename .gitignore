@@ -1,4 +1,6 @@
 .env
+.env.api
+.deploy-history*
 .DS_Store
 .idea/
 .vscode/

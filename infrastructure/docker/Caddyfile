@@ -1,0 +1,14 @@
+{
+    auto_https off
+    admin off
+    frankenphp
+    servers {
+        trusted_proxies static private_ranges
+    }
+}
+
+:8000 {
+    root * /app/public
+    encode zstd br gzip
+    php_server
+}
