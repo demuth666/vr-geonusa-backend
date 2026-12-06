@@ -29,45 +29,6 @@ class BorobudurSeeder extends Seeder
             ],
         );
 
-        $area = HeritageArea::updateOrCreate(
-            ['heritage_site_id' => $site->id, 'slug' => 'pelataran-utama'],
-            [
-                'name' => 'Pelataran Utama',
-                'description' => 'Area eksplorasi panorama di sekitar stupa utama Borobudur.',
-            ],
-        );
-
-        $nodes = collect([
-            'pelataran-timur' => 'Pelataran Timur',
-            'stupa-induk' => 'Stupa Induk',
-            'pelataran-barat' => 'Pelataran Barat',
-        ])->mapWithKeys(function (string $name, string $slug) use ($area) {
-            $node = PanoramaNode::updateOrCreate(
-                ['heritage_area_id' => $area->id, 'slug' => $slug],
-                [
-                    'name' => $name,
-                    'panorama_url' => "panoramas/borobudur/{$slug}.jpg",
-                ],
-            );
-
-            return [$slug => $node];
-        });
-
-        foreach ([
-            ['stupa-induk', 'pelataran-timur', -90, 0, 'Menuju Pelataran Timur'],
-            ['stupa-induk', 'pelataran-barat', 90, 0, 'Menuju Pelataran Barat'],
-            ['pelataran-timur', 'stupa-induk', 90, 0, 'Kembali ke Stupa Induk'],
-            ['pelataran-barat', 'stupa-induk', -90, 0, 'Kembali ke Stupa Induk'],
-        ] as [$source, $target, $yaw, $pitch, $label]) {
-            PanoramaLink::updateOrCreate(
-                [
-                    'source_node_id' => $nodes[$source]->id,
-                    'target_node_id' => $nodes[$target]->id,
-                ],
-                compact('yaw', 'pitch', 'label'),
-            );
-        }
-
         $stupa = HeritageObject::updateOrCreate(
             ['heritage_site_id' => $site->id, 'slug' => 'stupa'],
             [
@@ -76,10 +37,53 @@ class BorobudurSeeder extends Seeder
             ],
         );
 
-        PanoramaObjectAnnotation::updateOrCreate([
-            'panorama_node_id' => $nodes['stupa-induk']->id,
-            'heritage_object_id' => $stupa->id,
-        ]);
+        // Pelataran Utama and its three placeholder panoramas are demo fixtures
+        // for local/testing; production uses real panoramas synced from MinIO.
+        if (app()->environment(['local', 'testing'])) {
+            $area = HeritageArea::updateOrCreate(
+                ['heritage_site_id' => $site->id, 'slug' => 'pelataran-utama'],
+                [
+                    'name' => 'Pelataran Utama',
+                    'description' => 'Area eksplorasi panorama di sekitar stupa utama Borobudur.',
+                ],
+            );
+
+            $nodes = collect([
+                'pelataran-timur' => 'Pelataran Timur',
+                'stupa-induk' => 'Stupa Induk',
+                'pelataran-barat' => 'Pelataran Barat',
+            ])->mapWithKeys(function (string $name, string $slug) use ($area) {
+                $node = PanoramaNode::updateOrCreate(
+                    ['heritage_area_id' => $area->id, 'slug' => $slug],
+                    [
+                        'name' => $name,
+                        'panorama_url' => "panoramas/borobudur/{$slug}.jpg",
+                    ],
+                );
+
+                return [$slug => $node];
+            });
+
+            foreach ([
+                ['stupa-induk', 'pelataran-timur', -90, 0, 'Menuju Pelataran Timur'],
+                ['stupa-induk', 'pelataran-barat', 90, 0, 'Menuju Pelataran Barat'],
+                ['pelataran-timur', 'stupa-induk', 90, 0, 'Kembali ke Stupa Induk'],
+                ['pelataran-barat', 'stupa-induk', -90, 0, 'Kembali ke Stupa Induk'],
+            ] as [$source, $target, $yaw, $pitch, $label]) {
+                PanoramaLink::updateOrCreate(
+                    [
+                        'source_node_id' => $nodes[$source]->id,
+                        'target_node_id' => $nodes[$target]->id,
+                    ],
+                    compact('yaw', 'pitch', 'label'),
+                );
+            }
+
+            PanoramaObjectAnnotation::updateOrCreate([
+                'panorama_node_id' => $nodes['stupa-induk']->id,
+                'heritage_object_id' => $stupa->id,
+            ]);
+        }
 
         $shapes = collect([
             'balok' => [

@@ -37,8 +37,11 @@ class ImportPanoramaGeometryHints extends Command
             'model_version' => ['required', 'string', 'max:255'],
             'scanned_node_ids' => ['sometimes', 'array'],
             'scanned_node_ids.*' => ['integer', 'min:1'],
+            'scanned_panorama_urls' => ['sometimes', 'array'],
+            'scanned_panorama_urls.*' => ['string', 'max:1024'],
             'hints' => ['present', 'array'],
-            'hints.*.panorama_node_id' => ['required', 'integer', 'min:1'],
+            'hints.*.panorama_node_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'hints.*.panorama_url' => ['sometimes', 'nullable', 'string', 'max:1024'],
             'hints.*.class_key' => ['required', 'string', 'max:255'],
             'hints.*.confidence' => ['required', 'numeric', 'between:0,1'],
             'hints.*.yaw' => ['required', 'numeric', 'between:-180,180'],
@@ -46,6 +49,24 @@ class ImportPanoramaGeometryHints extends Command
             'hints.*.width_deg' => ['nullable', 'numeric', 'between:0.1,180'],
             'hints.*.height_deg' => ['nullable', 'numeric', 'between:0.1,180'],
         ]);
+
+        $validator->after(function ($validator) use ($decoded): void {
+            if (! is_array($decoded) || ! is_array($decoded['hints'] ?? null)) {
+                return;
+            }
+
+            foreach ($decoded['hints'] as $index => $hint) {
+                $hasNodeId = is_array($hint) && isset($hint['panorama_node_id']) && $hint['panorama_node_id'] !== '';
+                $hasUrl = is_array($hint) && isset($hint['panorama_url']) && trim((string) $hint['panorama_url']) !== '';
+
+                if (! $hasNodeId && ! $hasUrl) {
+                    $validator->errors()->add(
+                        "hints.{$index}",
+                        'Setiap hint wajib memiliki panorama_node_id atau panorama_url.',
+                    );
+                }
+            }
+        });
 
         if ($validator->fails()) {
             $this->error('Format JSON hints tidak valid: '.$validator->errors()->first());
@@ -71,16 +92,40 @@ class ImportPanoramaGeometryHints extends Command
 
         $scannedNodeIds = collect($payload['scanned_node_ids'] ?? [])
             ->merge(collect($payload['hints'])->pluck('panorama_node_id'))
+            ->filter(fn ($id) => $id !== null && $id !== '')
             ->map(fn ($id) => (int) $id)
             ->unique()
             ->values()
             ->all();
 
-        $existingNodeIds = PanoramaNode::query()
-            ->whereIn('id', $scannedNodeIds)
-            ->pluck('id')
-            ->flip()
+        $existingNodeIds = $scannedNodeIds === []
+            ? []
+            : PanoramaNode::query()
+                ->whereIn('id', $scannedNodeIds)
+                ->pluck('id')
+                ->flip()
+                ->all();
+
+        $scannedPanoramaUrls = collect($payload['scanned_panorama_urls'] ?? [])
+            ->merge(collect($payload['hints'])->pluck('panorama_url'))
+            ->filter(fn ($url) => is_string($url) && trim($url) !== '')
+            ->map(fn ($url) => trim($url))
+            ->unique()
+            ->values()
             ->all();
+
+        $nodeIdsByUrl = $scannedPanoramaUrls === []
+            ? []
+            : PanoramaNode::query()
+                ->whereIn('panorama_url', $scannedPanoramaUrls)
+                ->pluck('id', 'panorama_url')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+        $nodeIdsToRefresh = array_values(array_unique(array_merge(
+            array_keys($existingNodeIds),
+            array_values($nodeIdsByUrl),
+        )));
 
         $rows = [];
         $skippedUnmapped = 0;
@@ -88,9 +133,15 @@ class ImportPanoramaGeometryHints extends Command
         $now = now();
 
         foreach ($payload['hints'] as $hint) {
-            $nodeId = (int) $hint['panorama_node_id'];
+            $nodeId = null;
+            if (isset($hint['panorama_node_id']) && $hint['panorama_node_id'] !== '') {
+                $candidateId = (int) $hint['panorama_node_id'];
+                $nodeId = isset($existingNodeIds[$candidateId]) ? $candidateId : null;
+            } elseif (isset($hint['panorama_url']) && trim((string) $hint['panorama_url']) !== '') {
+                $nodeId = $nodeIdsByUrl[trim((string) $hint['panorama_url'])] ?? null;
+            }
 
-            if (! isset($existingNodeIds[$nodeId])) {
+            if ($nodeId === null) {
                 $skippedMissingNode++;
 
                 continue;
@@ -118,8 +169,7 @@ class ImportPanoramaGeometryHints extends Command
             ];
         }
 
-        DB::transaction(function () use ($existingNodeIds, $rows): void {
-            $nodeIdsToRefresh = array_keys($existingNodeIds);
+        DB::transaction(function () use ($nodeIdsToRefresh, $rows): void {
             if ($nodeIdsToRefresh !== []) {
                 // Replace any prior model version's display hints on the re-scanned nodes
                 // so the frontend never renders overlapping v1 + v2 boxes at the same time.
@@ -134,7 +184,7 @@ class ImportPanoramaGeometryHints extends Command
         });
 
         $this->info("Impor hints selesai untuk model '{$modelVersion->version}'.");
-        $this->line('Node dipindai         : '.count($existingNodeIds));
+        $this->line('Node dipindai         : '.count($nodeIdsToRefresh));
         $this->line('Hint tersimpan        : '.count($rows));
         $this->line("Dilewati (unmapped)   : {$skippedUnmapped}");
         $this->line("Dilewati (node hilang): {$skippedMissingNode}");

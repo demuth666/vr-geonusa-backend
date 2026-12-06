@@ -103,6 +103,50 @@ class PanoramaGeometryHintsTest extends TestCase
         }
     }
 
+    public function test_it_imports_portable_hints_keyed_by_panorama_url_idempotently(): void
+    {
+        $stupaNode = PanoramaNode::query()->where('slug', 'stupa-induk')->firstOrFail();
+        $timurNode = PanoramaNode::query()->where('slug', 'pelataran-timur')->firstOrFail();
+
+        $hintsPath = storage_path('app/test-portable-hints.json');
+
+        try {
+            File::put($hintsPath, json_encode([
+                'model_version' => GeometryDetectorSeeder::MODEL_VERSION,
+                'scanned_panorama_urls' => [$stupaNode->panorama_url, $timurNode->panorama_url],
+                'hints' => [
+                    [
+                        'panorama_url' => $stupaNode->panorama_url,
+                        'class_key' => 'setengah_bola',
+                        'confidence' => 0.87,
+                        'yaw' => 22.5,
+                        'pitch' => -3.5,
+                        'width_deg' => 15.0,
+                        'height_deg' => 12.0,
+                    ],
+                    [
+                        'panorama_url' => 'panorama/missing-node.jpg',
+                        'class_key' => 'balok',
+                        'confidence' => 0.9,
+                        'yaw' => 10.0,
+                        'pitch' => 10.0,
+                    ],
+                ],
+            ]));
+
+            $this->artisan('panoramas:import-hints', ['file' => $hintsPath])->assertExitCode(0);
+            $this->artisan('panoramas:import-hints', ['file' => $hintsPath])->assertExitCode(0);
+
+            $this->assertDatabaseCount('panorama_geometry_hints', 1);
+            $this->assertDatabaseHas('panorama_geometry_hints', [
+                'panorama_node_id' => $stupaNode->id,
+                'class_key' => 'setengah_bola',
+            ]);
+        } finally {
+            @unlink($hintsPath);
+        }
+    }
+
     public function test_import_fails_cleanly_for_unregistered_model_version(): void
     {
         $hintsPath = storage_path('app/test-unknown-hints.json');

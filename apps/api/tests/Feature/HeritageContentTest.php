@@ -94,4 +94,29 @@ class HeritageContentTest extends TestCase
         $this->assertDatabaseCount('questions', 1);
         $this->assertDatabaseCount('question_options', 3);
     }
+
+    public function test_borobudur_seed_skips_demo_pelataran_utama_in_production(): void
+    {
+        $originalEnv = $this->app['env'];
+        $this->app['env'] = 'production';
+
+        try {
+            \App\Domain\Heritage\Models\HeritageArea::query()->delete();
+            $this->artisan('db:seed', [
+                '--class' => BorobudurSeeder::class,
+                '--force' => true,
+            ])->assertExitCode(0);
+
+            $this->assertDatabaseCount('heritage_sites', 1);
+            $this->assertDatabaseCount('heritage_areas', 0);
+            $this->assertDatabaseCount('panorama_nodes', 0);
+            $this->assertDatabaseCount('panorama_links', 0);
+            $this->assertDatabaseCount('panorama_object_annotations', 0);
+            $this->assertDatabaseCount('heritage_objects', 1);
+            $this->assertDatabaseCount('geometry_shapes', 8);
+            $this->assertDatabaseCount('quizzes', 1);
+        } finally {
+            $this->app['env'] = $originalEnv;
+        }
+    }
 }
