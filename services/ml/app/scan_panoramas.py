@@ -89,6 +89,7 @@ def scan_manifest(
     scan_views = list(views) if views is not None else build_scan_views()
     existing_hints: list[dict[str, Any]] = []
     scanned_ids: set[int] = set()
+    scanned_urls: set[str] = set()
     model_version: str | None = None
 
     if resume and output_path.is_file():
@@ -96,16 +97,35 @@ def scan_manifest(
         model_version = saved.get("model_version")
         existing_hints = list(saved.get("hints", []))
         scanned_ids = {int(item) for item in saved.get("scanned_node_ids", [])}
+        scanned_urls = {str(item) for item in saved.get("scanned_panorama_urls", []) if item}
 
     hints = list(existing_hints)
     processed_this_run = 0
+
+    def build_payload() -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "model_version": model_version,
+            "scanned_node_ids": sorted(scanned_ids),
+            "hints": hints,
+        }
+        if scanned_urls:
+            payload["scanned_panorama_urls"] = sorted(scanned_urls)
+        return payload
 
     for entry in manifest_nodes:
         if limit is not None and processed_this_run >= limit:
             break
 
         node_id = int(entry["panorama_node_id"])
-        if node_id in scanned_ids:
+        raw_url = entry.get("panorama_url")
+        panorama_url = str(raw_url).strip() if isinstance(raw_url, str) and raw_url.strip() else None
+
+        already_scanned = (
+            panorama_url in scanned_urls
+            if panorama_url is not None and scanned_urls
+            else node_id in scanned_ids
+        )
+        if already_scanned:
             continue
 
         source = str(entry["url"])
@@ -124,35 +144,29 @@ def scan_manifest(
             model_version = detected_version
 
         for hint in node_hints:
-            hints.append(
-                {
-                    "panorama_node_id": node_id,
-                    "class_key": hint.class_key,
-                    "confidence": hint.confidence,
-                    "yaw": hint.yaw,
-                    "pitch": hint.pitch,
-                    "width_deg": hint.width_deg,
-                    "height_deg": hint.height_deg,
-                }
-            )
+            hint_payload: dict[str, Any] = {
+                "panorama_node_id": node_id,
+                "class_key": hint.class_key,
+                "confidence": hint.confidence,
+                "yaw": hint.yaw,
+                "pitch": hint.pitch,
+                "width_deg": hint.width_deg,
+                "height_deg": hint.height_deg,
+            }
+            if panorama_url is not None:
+                hint_payload["panorama_url"] = panorama_url
+            hints.append(hint_payload)
 
         scanned_ids.add(node_id)
+        if panorama_url is not None:
+            scanned_urls.add(panorama_url)
         processed_this_run += 1
 
         # Persist incrementally so long 800-node runs can resume cleanly if interrupted.
-        payload = {
-            "model_version": model_version,
-            "scanned_node_ids": sorted(scanned_ids),
-            "hints": hints,
-        }
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        output_path.write_text(json.dumps(build_payload(), indent=2), encoding="utf-8")
 
-    result = {
-        "model_version": model_version,
-        "scanned_node_ids": sorted(scanned_ids),
-        "hints": hints,
-    }
+    result = build_payload()
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(result, indent=2), encoding="utf-8")
     return result

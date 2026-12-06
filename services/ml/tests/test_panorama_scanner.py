@@ -160,3 +160,58 @@ def test_scan_manifest_supports_limit_and_resume(tmp_path: Path) -> None:
     assert second["scanned_node_ids"] == [1, 2]
     assert len(second["hints"]) == 2
     assert json.loads(output.read_text(encoding="utf-8"))["scanned_node_ids"] == [1, 2]
+
+
+def test_scan_manifest_preserves_portable_panorama_url_and_resumes_across_ids(tmp_path: Path) -> None:
+    p1 = tmp_path / "p1.jpg"
+    p2 = tmp_path / "p2.jpg"
+    Image.new("RGB", (120, 60), (10, 10, 10)).save(p1)
+    Image.new("RGB", (120, 60), (20, 20, 20)).save(p2)
+
+    output = tmp_path / "portable-hints.json"
+    predictor = FakePredictor(
+        [
+            {
+                "model_version": "geometry-yolo11s-v2",
+                "detections": [
+                    {"class": "kubus", "confidence": 0.9, "bounding_box": [280, 280, 360, 360]},
+                ],
+            }
+        ]
+    )
+
+    first = scan_manifest(
+        [
+            {"panorama_node_id": 294, "panorama_url": "panoramas/borobudur/a.jpg", "url": str(p1)},
+            {"panorama_node_id": 295, "panorama_url": "panoramas/borobudur/b.jpg", "url": str(p2)},
+        ],
+        predictor,
+        output_path=output,
+        views=build_scan_views(horizontal_steps=1),
+        view_size=64,
+        limit=1,
+    )
+
+    assert first["scanned_panorama_urls"] == ["panoramas/borobudur/a.jpg"]
+    assert first["hints"][0]["panorama_url"] == "panoramas/borobudur/a.jpg"
+
+    second = scan_manifest(
+        [
+            {"panorama_node_id": 4, "panorama_url": "panoramas/borobudur/a.jpg", "url": str(p1)},
+            {"panorama_node_id": 5, "panorama_url": "panoramas/borobudur/b.jpg", "url": str(p2)},
+        ],
+        predictor,
+        output_path=output,
+        views=build_scan_views(horizontal_steps=1),
+        view_size=64,
+        resume=True,
+    )
+
+    assert second["scanned_panorama_urls"] == [
+        "panoramas/borobudur/a.jpg",
+        "panoramas/borobudur/b.jpg",
+    ]
+    assert [h["panorama_url"] for h in second["hints"]] == [
+        "panoramas/borobudur/a.jpg",
+        "panoramas/borobudur/b.jpg",
+    ]

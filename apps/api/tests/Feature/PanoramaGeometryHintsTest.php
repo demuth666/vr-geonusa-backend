@@ -147,6 +147,93 @@ class PanoramaGeometryHintsTest extends TestCase
         }
     }
 
+    public function test_it_resolves_hints_by_panorama_url_even_when_source_node_ids_differ(): void
+    {
+        $stupaNode = PanoramaNode::query()->where('slug', 'stupa-induk')->firstOrFail();
+        $timurNode = PanoramaNode::query()->where('slug', 'pelataran-timur')->firstOrFail();
+        $baratNode = PanoramaNode::query()->where('slug', 'pelataran-barat')->firstOrFail();
+
+        $preExistingPath = storage_path('app/test-preexisting-barat-hint.json');
+        $hintsPath = storage_path('app/test-portable-hints.json');
+
+        try {
+            File::put($preExistingPath, json_encode([
+                'model_version' => GeometryDetectorSeeder::MODEL_VERSION,
+                'hints' => [
+                    [
+                        'panorama_node_id' => $baratNode->id,
+                        'class_key' => 'bola',
+                        'confidence' => 0.77,
+                        'yaw' => 30.0,
+                        'pitch' => 0.0,
+                    ],
+                ],
+            ]));
+            $this->artisan('panoramas:import-hints', ['file' => $preExistingPath])
+                ->assertExitCode(0);
+
+            File::put($hintsPath, json_encode([
+                'model_version' => GeometryDetectorSeeder::MODEL_VERSION,
+                // Deliberately pass mismatched source-DB IDs (e.g. pointing at $baratNode->id)
+                // to verify panorama_url takes precedence and stale scanned_node_ids are ignored.
+                'scanned_node_ids' => [$baratNode->id, 999],
+                'scanned_panorama_urls' => [
+                    $stupaNode->panorama_url,
+                    $timurNode->panorama_url,
+                ],
+                'hints' => [
+                    [
+                        'panorama_node_id' => $baratNode->id,
+                        'panorama_url' => $stupaNode->panorama_url,
+                        'class_key' => 'setengah_bola',
+                        'confidence' => 0.92,
+                        'yaw' => 12.0,
+                        'pitch' => -3.0,
+                    ],
+                    [
+                        'panorama_url' => $timurNode->panorama_url,
+                        'class_key' => 'kubus',
+                        'confidence' => 0.81,
+                        'yaw' => -45.0,
+                        'pitch' => 4.0,
+                    ],
+                    [
+                        'panorama_node_id' => $baratNode->id,
+                        'panorama_url' => 'panoramas/borobudur/does-not-exist.jpg',
+                        'class_key' => 'tabung',
+                        'confidence' => 0.88,
+                        'yaw' => 0.0,
+                        'pitch' => 0.0,
+                    ],
+                ],
+            ]));
+
+            $this->artisan('panoramas:import-hints', ['file' => $hintsPath])
+                ->assertExitCode(0);
+
+            $this->assertDatabaseCount('panorama_geometry_hints', 3);
+            $this->assertDatabaseHas('panorama_geometry_hints', [
+                'panorama_node_id' => $stupaNode->id,
+                'class_key' => 'setengah_bola',
+            ]);
+            $this->assertDatabaseHas('panorama_geometry_hints', [
+                'panorama_node_id' => $timurNode->id,
+                'class_key' => 'kubus',
+            ]);
+            $this->assertDatabaseHas('panorama_geometry_hints', [
+                'panorama_node_id' => $baratNode->id,
+                'class_key' => 'bola',
+            ]);
+            $this->assertDatabaseMissing('panorama_geometry_hints', [
+                'panorama_node_id' => $baratNode->id,
+                'class_key' => 'tabung',
+            ]);
+        } finally {
+            @unlink($preExistingPath);
+            @unlink($hintsPath);
+        }
+    }
+
     public function test_import_fails_cleanly_for_unregistered_model_version(): void
     {
         $hintsPath = storage_path('app/test-unknown-hints.json');
