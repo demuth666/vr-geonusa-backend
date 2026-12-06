@@ -185,9 +185,15 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT || 22 }}
           envs: GHCR_ACTOR,GHCR_TOKEN,IMAGE_OWNER,COMMIT_SHA,BUILD_ML,VPS_APP_DIR
-          script_stop: true
           script: |
             set -euo pipefail
+
+            if command -v flock >/dev/null 2>&1; then
+              LOCK_FILE="/tmp/vr-geonusa-deploy-$(id -u).lock"
+              exec 9>"${LOCK_FILE}"
+              echo "Menunggu giliran deploy lock (${LOCK_FILE})..."
+              flock -w 600 9
+            fi
 
             cd "${VPS_APP_DIR}"
             chmod +x rollback.sh
@@ -281,7 +287,7 @@ jobs:
             printf '%s api=%s ml=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${TAG}" "${ML_TAG}" >> .deploy-history
             tail -n 30 .deploy-history > .deploy-history.tmp && mv .deploy-history.tmp .deploy-history
 
-            echo "Membersihkan image Docker yang tidak terpakai..."
-            docker image prune -f
+            echo "Membersihkan image Docker yang tidak terpakai (>24 jam)..."
+            docker image prune -f --filter "until=24h"
 
             echo "Deploy backend selesai dan semua healthcheck sehat!"
