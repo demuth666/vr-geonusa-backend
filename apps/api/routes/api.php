@@ -3,6 +3,7 @@
 use App\Http\Controllers\AssessmentAttemptController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\HeritageSiteController;
+use App\Http\Controllers\LearningActivityController;
 use App\Http\Controllers\LearningMaterialController;
 use App\Http\Controllers\LearningSessionController;
 use App\Http\Controllers\MlPredictionController;
@@ -35,6 +36,10 @@ Route::prefix('v1')->group(function () {
         Route::get('/learning-sessions/{id}/result', [LearningSessionController::class, 'result']);
         Route::get('/learning-sessions/{id}/progress', [LearningSessionController::class, 'progress']);
         Route::post('/learning-sessions/{id}/exploration/complete', [LearningSessionController::class, 'completeExploration']);
+        Route::get('/learning-sessions/{id}/activities', [LearningActivityController::class, 'index']);
+        Route::put('/learning-sessions/{id}/activities/{activityNumber}', [LearningActivityController::class, 'upsert'])
+            ->whereNumber('activityNumber');
+        Route::post('/learning-sessions/{id}/activities/complete', [LearningActivityController::class, 'complete']);
         Route::post('/learning-sessions/{id}/panorama-visits', [PanoramaVisitController::class, 'store']);
         Route::post('/learning-sessions/{id}/ml-predictions', [MlPredictionController::class, 'store']);
         Route::post('/learning-sessions/{id}/materials/{objectId}/viewed', [LearningMaterialController::class, 'viewed']);

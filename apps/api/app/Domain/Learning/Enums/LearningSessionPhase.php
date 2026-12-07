@@ -6,6 +6,7 @@ enum LearningSessionPhase: string
 {
     case Pretest = 'pretest';
     case Exploration = 'exploration';
+    case Activities = 'activities';
     case Posttest = 'posttest';
     case SelfEfficacy = 'self_efficacy';
     case Completed = 'completed';
@@ -14,7 +15,8 @@ enum LearningSessionPhase: string
     {
         return match ($this) {
             self::Pretest => self::Exploration,
-            self::Exploration => self::Posttest,
+            self::Exploration => self::Activities,
+            self::Activities => self::Posttest,
             self::Posttest => self::SelfEfficacy,
             self::SelfEfficacy => self::Completed,
             self::Completed => null,

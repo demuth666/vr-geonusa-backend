@@ -67,6 +67,11 @@ class LearningSession extends Model
         return $this->hasMany(QuizAttempt::class);
     }
 
+    public function activitySubmissions(): HasMany
+    {
+        return $this->hasMany(LearningActivitySubmission::class);
+    }
+
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('phase', '!=', LearningSessionPhase::Completed->value);

@@ -43,13 +43,14 @@ class LearningSessionsOverviewTableWidget extends TableWidget
                     ->formatStateUsing(fn (LearningSessionPhase $state): string => match ($state) {
                         LearningSessionPhase::Pretest => 'Pretest',
                         LearningSessionPhase::Exploration => 'Eksplorasi',
+                        LearningSessionPhase::Activities => 'Aktivitas',
                         LearningSessionPhase::Posttest => 'Posttest',
                         LearningSessionPhase::SelfEfficacy => 'Self-Efficacy',
                         LearningSessionPhase::Completed => 'Selesai',
                     })
                     ->color(fn (LearningSessionPhase $state): string => match ($state) {
                         LearningSessionPhase::Pretest, LearningSessionPhase::Posttest => 'info',
-                        LearningSessionPhase::Exploration => 'warning',
+                        LearningSessionPhase::Exploration, LearningSessionPhase::Activities => 'warning',
                         LearningSessionPhase::SelfEfficacy => 'primary',
                         LearningSessionPhase::Completed => 'success',
                     }),

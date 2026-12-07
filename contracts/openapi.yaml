@@ -240,7 +240,7 @@ paths:
   /api/v1/learning-sessions/{id}/exploration/complete:
     post:
       operationId: completeExploration
-      summary: Advance an owned exploration session to posttest after every required activity is complete
+      summary: Advance an owned exploration session to activities
       security:
         - bearerAuth: []
       parameters:
@@ -255,7 +255,7 @@ paths:
               additionalProperties: false
       responses:
         "200":
-          description: Exploration completed and the session advanced to posttest
+          description: Exploration completed and the session advanced to activities
           content:
             application/json:
               schema:
@@ -279,7 +279,140 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: A required activity is incomplete or the session is not in exploration
+          description: Session is not in exploration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/learning-sessions/{id}/activities:
+    get:
+      operationId: listLearningActivities
+      summary: List saved spatial activity submissions (1-3) for an owned learning session
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/LearningSessionId"
+      responses:
+        "200":
+          description: Saved activity submissions and completion status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningActivityListResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Learning session not found or not owned by the student
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/learning-sessions/{id}/activities/{activityNumber}:
+    put:
+      operationId: saveLearningActivity
+      summary: Save or update a spatial activity submission (1, 2, or 3) during the activities phase
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/LearningSessionId"
+        - $ref: "#/components/parameters/ActivityNumber"
+        - $ref: "#/components/parameters/SessionWriteToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveLearningActivityRequest"
+      responses:
+        "200":
+          description: Spatial activity submission saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningActivitySubmissionResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Invalid session write token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Learning session not found, not owned by the student, or invalid activity number
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Session is not in the activities phase
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/learning-sessions/{id}/activities/complete:
+    post:
+      operationId: completeActivities
+      summary: Advance an owned learning session from activities to posttest after activities 1, 2, and 3 are submitted
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/LearningSessionId"
+        - $ref: "#/components/parameters/SessionWriteToken"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        "200":
+          description: Activities completed and the session advanced to posttest
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningSessionResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Invalid session write token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Learning session not found or not owned by the student
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Session is not in activities or not all of activities 1, 2, and 3 have been submitted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unexpected request body fields
           content:
             application/json:
               schema:
@@ -969,6 +1102,13 @@ components:
       required: true
       schema:
         type: integer
+    ActivityNumber:
+      name: activityNumber
+      in: path
+      required: true
+      schema:
+        type: integer
+        enum: [1, 2, 3]
     SessionWriteToken:
       name: X-Session-Write-Token
       in: header
@@ -1341,7 +1481,7 @@ components:
           pattern: ^RSP-[A-Z0-9]{6}$
         phase:
           type: string
-          enum: [pretest, exploration, posttest, self_efficacy, completed]
+          enum: [pretest, exploration, activities, posttest, self_efficacy, completed]
         current_panorama_node:
           oneOf:
             - $ref: "#/components/schemas/PanoramaNodeSummary"
@@ -1393,7 +1533,7 @@ components:
           maximum: 100
         activity_summary:
           type: object
-          required: [panoramas_visited, materials_viewed, micro_quizzes_completed]
+          required: [panoramas_visited, materials_viewed, micro_quizzes_completed, spatial_activities_completed]
           properties:
             panoramas_visited:
               type: integer
@@ -1404,6 +1544,83 @@ components:
             micro_quizzes_completed:
               type: integer
               minimum: 0
+            spatial_activities_completed:
+              type: integer
+              minimum: 0
+    SaveLearningActivityRequest:
+      type: object
+      additionalProperties: false
+      required: [completed_indicators, total_indicators]
+      properties:
+        completed_indicators:
+          type: integer
+          minimum: 0
+        total_indicators:
+          type: integer
+          minimum: 1
+          maximum: 100
+        reflection:
+          type: [string, "null"]
+          maxLength: 5000
+        payload:
+          type: [object, "null"]
+          additionalProperties: true
+    LearningActivitySubmission:
+      type: object
+      required: [id, activity_number, completed_indicators, total_indicators, reflection, payload, submitted_at, updated_at]
+      properties:
+        id:
+          type: integer
+        activity_number:
+          type: integer
+          enum: [1, 2, 3]
+        completed_indicators:
+          type: integer
+          minimum: 0
+        total_indicators:
+          type: integer
+          minimum: 1
+        reflection:
+          type: [string, "null"]
+        payload:
+          type: [object, "null"]
+          additionalProperties: true
+        submitted_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    LearningActivitySubmissionResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/LearningActivitySubmission"
+    LearningActivityListResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [activities, completed_activity_numbers, required_activity_numbers, all_completed]
+          properties:
+            activities:
+              type: array
+              items:
+                $ref: "#/components/schemas/LearningActivitySubmission"
+            completed_activity_numbers:
+              type: array
+              items:
+                type: integer
+                enum: [1, 2, 3]
+            required_activity_numbers:
+              type: array
+              items:
+                type: integer
+                enum: [1, 2, 3]
+            all_completed:
+              type: boolean
     ActiveLearningSessionResponse:
       type: object
       required: [data]

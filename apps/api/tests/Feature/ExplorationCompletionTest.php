@@ -52,6 +52,7 @@ class ExplorationCompletionTest extends TestCase
             ->assertJsonPath('data.panorama_visits.0.panorama_node_id', $firstNode->id)
             ->assertJsonCount(1, 'data.panorama_visits');
         $session->transitionTo(LearningSessionPhase::Exploration);
+        $session->transitionTo(LearningSessionPhase::Activities);
         $session->transitionTo(LearningSessionPhase::Posttest);
         $session->transitionTo(LearningSessionPhase::SelfEfficacy);
         $session->transitionTo(LearningSessionPhase::Completed);
@@ -107,12 +108,15 @@ class ExplorationCompletionTest extends TestCase
         $this->getJson("/api/v1/learning-sessions/{$session->id}/progress")->assertNotFound();
     }
 
-    public function test_completion_requires_every_requirement_and_the_session_write_guards(): void
+    public function test_completion_allows_finishing_at_any_progress_while_enforcing_session_guards(): void
     {
-        [$user, $session, $writeToken, $node, $object, $quiz] = $this->explorationSession('complete');
+        [$pretestUser, $pretestSession, $pretestWriteToken] = $this->createLearningSession('exploration', 'pretest');
+        Sanctum::actingAs($pretestUser);
+        $this->complete($pretestSession, $pretestWriteToken)->assertConflict();
+
+        [$user, $session, $writeToken] = $this->explorationSession('complete');
         Sanctum::actingAs($user);
 
-        $this->complete($session, $writeToken)->assertConflict();
         $this->postJson(
             "/api/v1/learning-sessions/{$session->id}/exploration/complete",
             ['phase' => 'posttest'],
@@ -125,29 +129,9 @@ class ExplorationCompletionTest extends TestCase
         $this->complete($session, $writeToken)->assertNotFound();
         Sanctum::actingAs($user);
 
-        ActivityEvent::create([
-            'learning_session_id' => $session->id,
-            'type' => ActivityEvent::PANORAMA_VISITED,
-            'panorama_node_id' => $node->id,
-            'occurred_at' => now(),
-        ]);
-        ActivityEvent::create([
-            'learning_session_id' => $session->id,
-            'type' => ActivityEvent::MATERIAL_VIEWED,
-            'heritage_object_id' => $object->id,
-            'occurred_at' => now(),
-        ]);
-        QuizAttempt::forceCreate([
-            'learning_session_id' => $session->id,
-            'quiz_id' => $quiz->id,
-            'status' => 'submitted',
-            'score' => 0,
-            'submitted_at' => now(),
-        ]);
-
         $this->complete($session, $writeToken)
             ->assertOk()
-            ->assertJsonPath('data.phase', 'posttest');
+            ->assertJsonPath('data.phase', 'activities');
         $this->complete($session, $writeToken)->assertConflict();
     }
 
