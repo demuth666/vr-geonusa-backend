@@ -37,6 +37,10 @@ class CompletedSessionResultResource extends JsonResource
                     ->pluck('quiz_id')
                     ->unique()
                     ->count(),
+                'spatial_activities_completed' => $this->activitySubmissions
+                    ->pluck('activity_number')
+                    ->unique()
+                    ->count(),
             ],
         ];
     }

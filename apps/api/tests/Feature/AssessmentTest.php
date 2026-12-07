@@ -210,6 +210,9 @@ class AssessmentTest extends TestCase
 
         $this->startAttempt($session, $writeToken)->assertConflict();
 
+        $session->transitionTo(LearningSessionPhase::Activities);
+        $this->startAttempt($session, $writeToken)->assertConflict();
+
         $session->transitionTo(LearningSessionPhase::Posttest);
 
         $this->startAttempt($session, 'invalid')->assertForbidden();
@@ -269,6 +272,7 @@ class AssessmentTest extends TestCase
     {
         [$user, $session, $writeToken] = $this->createLearningSession('self-efficacy', 'a');
         $session->transitionTo(LearningSessionPhase::Exploration);
+        $session->transitionTo(LearningSessionPhase::Activities);
         $session->transitionTo(LearningSessionPhase::Posttest);
         Sanctum::actingAs($user);
 

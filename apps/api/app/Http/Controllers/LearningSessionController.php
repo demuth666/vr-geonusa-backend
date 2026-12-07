@@ -86,7 +86,7 @@ class LearningSessionController extends Controller
         $session = LearningSession::query()
             ->ownedBy($user)
             ->where('phase', LearningSessionPhase::Completed->value)
-            ->with(['assessmentAttempts.instrument', 'activityEvents', 'quizAttempts'])
+            ->with(['assessmentAttempts.instrument', 'activityEvents', 'quizAttempts', 'activitySubmissions'])
             ->findOrFail($id);
 
         return CompletedSessionResultResource::make($session);

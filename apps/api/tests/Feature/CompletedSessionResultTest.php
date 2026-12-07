@@ -40,7 +40,8 @@ class CompletedSessionResultTest extends TestCase
             ->assertJsonPath('data.posttest_score', 100)
             ->assertJsonPath('data.activity_summary.panoramas_visited', 0)
             ->assertJsonPath('data.activity_summary.materials_viewed', 0)
-            ->assertJsonPath('data.activity_summary.micro_quizzes_completed', 0);
+            ->assertJsonPath('data.activity_summary.micro_quizzes_completed', 0)
+            ->assertJsonPath('data.activity_summary.spatial_activities_completed', 0);
 
         $this->assertStringNotContainsString('is_correct', $response->getContent());
         $this->assertStringNotContainsString('selected_option', $response->getContent());

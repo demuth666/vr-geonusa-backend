@@ -243,7 +243,7 @@ class MicroQuizAttemptTest extends TestCase
 
         $this->assertDatabaseCount('quiz_answers', 1);
 
-        $sessionA->transitionTo(LearningSessionPhase::Posttest);
+        $sessionA->transitionTo(LearningSessionPhase::Activities);
 
         $this->putJson(
             "/api/v1/quiz-attempts/{$phaseAttempt}/answers/{$question->id}",
@@ -409,7 +409,7 @@ class MicroQuizAttemptTest extends TestCase
 
         $this->assertSame('draft', QuizAttempt::query()->findOrFail($attemptId)->status);
 
-        $sessionA->transitionTo(LearningSessionPhase::Posttest);
+        $sessionA->transitionTo(LearningSessionPhase::Activities);
 
         $this->postJson(
             "/api/v1/quiz-attempts/{$attemptId}/submit",

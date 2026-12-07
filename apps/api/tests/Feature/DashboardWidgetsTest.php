@@ -108,6 +108,7 @@ class DashboardWidgetsTest extends TestCase
             'write_token_hash' => hash('sha256', 'token-b'),
         ]);
         $completedSession->transitionTo(LearningSessionPhase::Exploration);
+        $completedSession->transitionTo(LearningSessionPhase::Activities);
         $completedSession->transitionTo(LearningSessionPhase::Posttest);
         $completedSession->transitionTo(LearningSessionPhase::SelfEfficacy);
         $completedSession->transitionTo(LearningSessionPhase::Completed);
