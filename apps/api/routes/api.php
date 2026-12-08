@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AssessmentAttemptController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\GeometryShapeController;
 use App\Http\Controllers\HeritageSiteController;
 use App\Http\Controllers\LearningActivityController;
 use App\Http\Controllers\LearningMaterialController;
@@ -21,6 +22,8 @@ Route::prefix('v1')->group(function () {
     Route::get('/heritage-sites', [HeritageSiteController::class, 'index']);
     Route::get('/heritage-sites/{slug}', [HeritageSiteController::class, 'show']);
     Route::get('/heritage-sites/{slug}/areas', [HeritageSiteController::class, 'areas']);
+    Route::get('/geometry-shapes', [GeometryShapeController::class, 'index']);
+    Route::get('/geometry-shapes/{slug}', [GeometryShapeController::class, 'show']);
     Route::get('/panorama-nodes/{id}', [PanoramaNodeController::class, 'show']);
     Route::get('/heritage-objects/{id}/learning-material', [LearningMaterialController::class, 'show']);
     Route::get('/quizzes/{id}', [QuizController::class, 'show']);

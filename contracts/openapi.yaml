@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: VR-GeoNusa API
-  version: 0.11.0
+  version: 0.12.0
 paths:
   /api/v1/health:
     get:
@@ -979,6 +979,36 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/geometry-shapes:
+    get:
+      operationId: listGeometryShapes
+      summary: List geometry shapes with their diagram image and formula study material
+      responses:
+        "200":
+          description: Geometry shapes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GeometryShapeListResponse"
+  /api/v1/geometry-shapes/{slug}:
+    get:
+      operationId: getGeometryShape
+      summary: Get one geometry shape with its diagram image and formula study material
+      parameters:
+        - $ref: "#/components/parameters/GeometryShapeSlug"
+      responses:
+        "200":
+          description: Geometry shape
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GeometryShapeResponse"
+        "404":
+          description: Geometry shape not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/panorama-nodes/{id}:
     get:
       operationId: getPanoramaNode
@@ -1043,6 +1073,12 @@ paths:
 components:
   parameters:
     HeritageSiteSlug:
+      name: slug
+      in: path
+      required: true
+      schema:
+        type: string
+    GeometryShapeSlug:
       name: slug
       in: path
       required: true
@@ -1859,9 +1895,23 @@ components:
           example: didekati sebagai
         geometry_shape:
           $ref: "#/components/schemas/GeometryShape"
+    GeometryShapeListResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/GeometryShape"
+    GeometryShapeResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/GeometryShape"
     GeometryShape:
       type: object
-      required: [id, name, slug, description]
+      required: [id, name, slug, description, diagram_image_url, study_material]
       properties:
         id:
           type: integer
@@ -1871,6 +1921,109 @@ components:
           type: string
         description:
           type: [string, "null"]
+        diagram_image_url:
+          type: [string, "null"]
+          format: uri
+          description: Public URL of the labelled 3D diagram image for this geometry shape
+        study_material:
+          oneOf:
+            - $ref: "#/components/schemas/GeometryShapeStudyMaterial"
+            - type: "null"
+    GeometryShapeStudyMaterial:
+      type: object
+      required: [diagram_caption, definition, elements, prerequisites, surface_area, volume, symbols]
+      properties:
+        diagram_caption:
+          type: [string, "null"]
+        definition:
+          type: [string, "null"]
+        elements:
+          oneOf:
+            - $ref: "#/components/schemas/GeometryShapeElements"
+            - type: "null"
+        prerequisites:
+          type: array
+          items:
+            $ref: "#/components/schemas/GeometryShapeFormulaNote"
+        surface_area:
+          oneOf:
+            - $ref: "#/components/schemas/GeometryShapeSurfaceArea"
+            - type: "null"
+        volume:
+          oneOf:
+            - $ref: "#/components/schemas/GeometryShapeVolume"
+            - type: "null"
+        symbols:
+          type: array
+          items:
+            $ref: "#/components/schemas/GeometryShapeSymbol"
+    GeometryShapeElements:
+      type: object
+      required: [faces, edges, vertices, vertices_label, summary]
+      properties:
+        faces:
+          type: [integer, "null"]
+          minimum: 0
+        edges:
+          type: [integer, "null"]
+          minimum: 0
+        vertices:
+          type: [integer, "null"]
+          minimum: 0
+        vertices_label:
+          type: [string, "null"]
+          example: titik sudut
+        summary:
+          type: [string, "null"]
+          example: "6 · 12 · 8"
+    GeometryShapeFormulaNote:
+      type: object
+      required: [label, explanation, formula, latex]
+      properties:
+        label:
+          type: string
+        explanation:
+          type: [string, "null"]
+        formula:
+          type: string
+        latex:
+          type: [string, "null"]
+    GeometryShapeSurfaceArea:
+      type: object
+      required: [explanation, formula, latex, short_formula, variants]
+      properties:
+        explanation:
+          type: [string, "null"]
+        formula:
+          type: [string, "null"]
+        latex:
+          type: [string, "null"]
+        short_formula:
+          type: [string, "null"]
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/GeometryShapeFormulaNote"
+    GeometryShapeVolume:
+      type: object
+      required: [explanation, formula, latex, short_formula]
+      properties:
+        explanation:
+          type: [string, "null"]
+        formula:
+          type: [string, "null"]
+        latex:
+          type: [string, "null"]
+        short_formula:
+          type: [string, "null"]
+    GeometryShapeSymbol:
+      type: object
+      required: [symbol, meaning]
+      properties:
+        symbol:
+          type: string
+        meaning:
+          type: string
     LearningObjective:
       type: object
       required: [id, title, content, position]

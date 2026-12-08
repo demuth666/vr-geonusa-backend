@@ -2,11 +2,14 @@
 
 namespace App\Http\Resources;
 
+use App\Http\Resources\Concerns\FormatsGeometryResolution;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class LearningMaterialResource extends JsonResource
 {
+    use FormatsGeometryResolution;
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -20,12 +23,7 @@ class LearningMaterialResource extends JsonResource
             'geometry_mappings' => $this->geometryMappings->map(fn ($mapping) => [
                 'semantics' => $mapping->semantics,
                 'micro_quiz_id' => $mapping->quiz?->id,
-                'geometry_shape' => [
-                    'id' => $mapping->geometryShape->id,
-                    'name' => $mapping->geometryShape->name,
-                    'slug' => $mapping->geometryShape->slug,
-                    'description' => $mapping->geometryShape->description,
-                ],
+                'geometry_shape' => $this->formatGeometryShape($mapping->geometryShape),
                 'learning_objectives' => $mapping->learningObjectives->map(fn ($objective) => [
                     'id' => $objective->id,
                     'title' => $objective->title,

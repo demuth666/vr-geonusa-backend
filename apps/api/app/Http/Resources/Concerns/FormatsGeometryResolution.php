@@ -42,6 +42,8 @@ trait FormatsGeometryResolution
             'name' => $geometryShape->name,
             'slug' => $geometryShape->slug,
             'description' => $geometryShape->description,
+            'diagram_image_url' => $geometryShape->diagramImageUrl(),
+            'study_material' => $geometryShape->study_material,
         ];
     }
 
