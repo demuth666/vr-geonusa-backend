@@ -98,6 +98,10 @@ class StudentResource extends Resource
                     ->label('Sekolah')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('studentProfile.classrooms.name')
+                    ->label('Kelas')
+                    ->badge()
+                    ->searchable(),
                 TextColumn::make('updated_at')
                     ->label('Diperbarui')
                     ->dateTime()
@@ -112,6 +116,7 @@ class StudentResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
+            ->with(['studentProfile.school', 'studentProfile.classrooms'])
             ->where('role', UserRole::Student->value)
             ->whereHas('studentProfile');
     }
