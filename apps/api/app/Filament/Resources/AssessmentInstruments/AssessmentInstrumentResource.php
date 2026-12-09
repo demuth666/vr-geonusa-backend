@@ -2,8 +2,11 @@
 
 namespace App\Filament\Resources\AssessmentInstruments;
 
+use App\Domain\Research\Actions\PrepareCorrectAssessmentOption;
 use App\Domain\Research\Enums\AssessmentType;
 use App\Domain\Research\Models\AssessmentInstrument;
+use App\Domain\Research\Models\AssessmentItem;
+use App\Domain\Research\Models\AssessmentOption;
 use App\Domain\Research\Models\ResearchStudy;
 use App\Domain\Research\Rules\ValidAssessmentItems;
 use App\Filament\Resources\AssessmentInstruments\Pages\ManageAssessmentInstruments;
@@ -100,6 +103,32 @@ class AssessmentInstrumentResource extends Resource
                         ->orderColumn('position')
                         ->minItems(2)
                         ->required()
+                        ->mutateRelationshipDataBeforeFillUsing(function (array $data): array {
+                            $option = AssessmentOption::query()->findOrFail($data['id']);
+
+                            return [...$data, ...$option->only(['is_correct'])];
+                        })
+                        ->mutateRelationshipDataBeforeCreateUsing(
+                            function (array $data, AssessmentItem $record): array {
+                                app(PrepareCorrectAssessmentOption::class)->execute(
+                                    $record,
+                                    (bool) ($data['is_correct'] ?? false),
+                                );
+
+                                return $data;
+                            },
+                        )
+                        ->mutateRelationshipDataBeforeSaveUsing(
+                            function (array $data, AssessmentOption $record): array {
+                                app(PrepareCorrectAssessmentOption::class)->execute(
+                                    $record->item,
+                                    (bool) ($data['is_correct'] ?? false),
+                                    $record,
+                                );
+
+                                return $data;
+                            },
+                        )
                         ->columns(3)
                         ->columnSpanFull(),
                 ])
@@ -135,7 +164,7 @@ class AssessmentInstrumentResource extends Resource
                     ->sortable(),
             ])
             ->recordActions([
-                EditAction::make(),
+                EditAction::make()->databaseTransaction(),
                 DeleteAction::make(),
             ]);
     }

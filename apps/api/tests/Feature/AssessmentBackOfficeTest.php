@@ -154,6 +154,168 @@ class AssessmentBackOfficeTest extends TestCase
         $this->assertDatabaseCount('assessment_instruments', 0);
     }
 
+    public function test_editing_assessment_instrument_hydrates_existing_correct_answers(): void
+    {
+        $this->actingAs($this->createUser(UserRole::SuperAdmin));
+
+        $this->callFilamentAction(
+            Livewire::test(ManageAssessmentInstruments::class),
+            'create',
+            fn (array $state): array => $this->instrumentFormState(
+                $state,
+                'pretest',
+                false,
+            ),
+        )->assertHasNoActionErrors();
+
+        $instrument = AssessmentInstrument::query()->with('items.options')->sole();
+
+        Livewire::test(ManageAssessmentInstruments::class)
+            ->mountAction(TestAction::make('edit')->table($instrument))
+            ->fillForm(function (array $state): array {
+                $itemKey = array_key_first($state['items']);
+                $optionKeys = array_keys($state['items'][$itemKey]['options']);
+
+                $this->assertFalse((bool) ($state['items'][$itemKey]['options'][$optionKeys[0]]['is_correct'] ?? false));
+                $this->assertTrue((bool) ($state['items'][$itemKey]['options'][$optionKeys[1]]['is_correct'] ?? false));
+
+                return $state;
+            })
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+    }
+
+    public function test_editing_assessment_instrument_switches_correct_answer_to_earlier_option(): void
+    {
+        $this->actingAs($this->createUser(UserRole::SuperAdmin));
+
+        $this->callFilamentAction(
+            Livewire::test(ManageAssessmentInstruments::class),
+            'create',
+            fn (array $state): array => $this->instrumentFormState(
+                $state,
+                'pretest',
+                false,
+            ),
+        )->assertHasNoActionErrors();
+
+        $instrument = AssessmentInstrument::query()->with('items.options')->sole();
+
+        $this->callFilamentAction(
+            Livewire::test(ManageAssessmentInstruments::class),
+            TestAction::make('edit')->table($instrument),
+            function (array $state): array {
+                $itemKey = array_key_first($state['items']);
+                $optionKeys = array_keys($state['items'][$itemKey]['options']);
+
+                $state['items'][$itemKey]['options'][$optionKeys[0]]['is_correct'] = true;
+                $state['items'][$itemKey]['options'][$optionKeys[1]]['is_correct'] = false;
+
+                return $state;
+            },
+        )->assertHasNoActionErrors();
+
+        $instrument->refresh()->load('items.options');
+        $this->assertSame(
+            [true, false],
+            $instrument->items->sole()->options->pluck('is_correct')->all(),
+        );
+    }
+
+    public function test_editing_assessment_instrument_can_add_new_correct_option(): void
+    {
+        $this->actingAs($this->createUser(UserRole::SuperAdmin));
+
+        $this->callFilamentAction(
+            Livewire::test(ManageAssessmentInstruments::class),
+            'create',
+            fn (array $state): array => $this->instrumentFormState(
+                $state,
+                'pretest',
+                false,
+            ),
+        )->assertHasNoActionErrors();
+
+        $instrument = AssessmentInstrument::query()->with('items.options')->sole();
+
+        $this->callFilamentAction(
+            Livewire::test(ManageAssessmentInstruments::class),
+            TestAction::make('edit')->table($instrument),
+            function (array $state): array {
+                $itemKey = array_key_first($state['items']);
+                $optionKeys = array_keys($state['items'][$itemKey]['options']);
+
+                $state['items'][$itemKey]['options'][$optionKeys[0]]['is_correct'] = false;
+                $state['items'][$itemKey]['options'][$optionKeys[1]]['is_correct'] = false;
+                $state['items'][$itemKey]['options'][(string) Str::uuid()] = [
+                    'text' => 'Limas segi empat',
+                    'image_url' => null,
+                    'is_correct' => true,
+                ];
+
+                return $state;
+            },
+        )->assertHasNoActionErrors();
+
+        $instrument->refresh()->load('items.options');
+        $this->assertSame(
+            [false, false, true],
+            $instrument->items->sole()->options->pluck('is_correct')->all(),
+        );
+    }
+
+    public function test_editing_assessment_instrument_can_add_new_item_and_edit_self_efficacy(): void
+    {
+        $this->actingAs($this->createUser(UserRole::SuperAdmin));
+
+        $this->callFilamentAction(
+            Livewire::test(ManageAssessmentInstruments::class),
+            'create',
+            fn (array $state): array => $this->instrumentFormState(
+                $state,
+                'self_efficacy',
+                false,
+            ),
+        )->assertHasNoActionErrors();
+
+        $instrument = AssessmentInstrument::query()->with('items.options')->sole();
+
+        $this->callFilamentAction(
+            Livewire::test(ManageAssessmentInstruments::class),
+            TestAction::make('edit')->table($instrument),
+            function (array $state): array {
+                $state['items'][(string) Str::uuid()] = [
+                    'prompt' => 'Saya percaya diri menentukan bangun ruang.',
+                    'photo_url' => null,
+                    'photo_caption' => null,
+                    'diagram_url' => null,
+                    'diagram_caption' => null,
+                    'options' => [
+                        (string) Str::uuid() => [
+                            'text' => 'Sangat setuju',
+                            'image_url' => null,
+                            'is_correct' => false,
+                        ],
+                        (string) Str::uuid() => [
+                            'text' => 'Tidak setuju',
+                            'image_url' => null,
+                            'is_correct' => false,
+                        ],
+                    ],
+                ];
+
+                return $state;
+            },
+        )->assertHasNoActionErrors();
+
+        $instrument->refresh()->load('items.options');
+        $this->assertCount(2, $instrument->items);
+        $this->assertSame(
+            [false, false],
+            $instrument->items->last()->options->pluck('is_correct')->all(),
+        );
+    }
+
     /** @param array<string, mixed> $state */
     private function instrumentFormState(
         array $state,
@@ -184,7 +346,7 @@ class AssessmentBackOfficeTest extends TestCase
                         (string) Str::uuid() => [
                             'text' => $type === 'pretest' ? 'Kubus' : 'Tidak setuju',
                             'image_url' => null,
-                            'is_correct' => false,
+                            'is_correct' => $type === 'pretest' ? ! $firstOptionIsCorrect : false,
                         ],
                     ],
                 ],
