@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\ResearchParticipants\Pages;
 
 use App\Filament\Resources\ResearchParticipants\ResearchParticipantResource;
-use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ManageRecords;
 
 class ManageResearchParticipants extends ManageRecords
@@ -12,8 +11,6 @@ class ManageResearchParticipants extends ManageRecords
 
     protected function getHeaderActions(): array
     {
-        return [
-            CreateAction::make(),
-        ];
+        return [];
     }
 }

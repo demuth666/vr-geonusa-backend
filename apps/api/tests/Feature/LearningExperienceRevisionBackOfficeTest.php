@@ -33,7 +33,6 @@ class LearningExperienceRevisionBackOfficeTest extends TestCase
 
     public function test_super_admin_can_publish_an_immutable_revision(): void
     {
-        $study = ResearchStudy::create(['name' => 'Revision Study']);
         $admin = $this->createUser(UserRole::SuperAdmin);
         $this->actingAs($admin);
 
@@ -42,7 +41,6 @@ class LearningExperienceRevisionBackOfficeTest extends TestCase
             Livewire::test(ManageLearningExperienceRevisions::class),
             'create',
             [
-                'research_study_id' => $study->id,
                 'required_panorama_node_ids' => [PanoramaNode::query()->firstOrFail()->id],
                 'required_heritage_object_ids' => [HeritageObject::query()->sole()->id],
                 'required_quiz_ids' => [Quiz::query()->sole()->id],
@@ -51,6 +49,7 @@ class LearningExperienceRevisionBackOfficeTest extends TestCase
 
         $draft = LearningExperienceRevision::query()->sole();
         $this->assertSame('draft', $draft->status);
+        $this->assertSame(ResearchStudy::DEFAULT_NAME, $draft->researchStudy->name);
 
         Livewire::test(ManageLearningExperienceRevisions::class)
             ->callAction(TestAction::make('publish')->table($draft))

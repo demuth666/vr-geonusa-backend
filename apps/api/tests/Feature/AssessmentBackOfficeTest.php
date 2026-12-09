@@ -9,7 +9,6 @@ use App\Domain\Identity\Models\StudentProfile;
 use App\Domain\Learning\Actions\ManageLearningExperienceRevision;
 use App\Domain\Learning\Models\Quiz;
 use App\Domain\Research\Models\AssessmentInstrument;
-use App\Domain\Research\Models\ResearchParticipant;
 use App\Domain\Research\Models\ResearchStudy;
 use App\Filament\Resources\AssessmentInstruments\AssessmentInstrumentResource;
 use App\Filament\Resources\AssessmentInstruments\Pages\ManageAssessmentInstruments;
@@ -83,7 +82,7 @@ class AssessmentBackOfficeTest extends TestCase
 
     public function test_filament_authored_pretest_is_used_by_student_api_without_answer_leaks(): void
     {
-        $study = ResearchStudy::create(['name' => 'Borobudur Filament Assessment']);
+        $study = ResearchStudy::default();
 
         $this->seed(BorobudurSeeder::class);
         app(ManageLearningExperienceRevision::class)->createAndPublish(
@@ -100,7 +99,6 @@ class AssessmentBackOfficeTest extends TestCase
             'create',
             fn (array $state): array => $this->instrumentFormState(
                 $state,
-                $study->id,
                 'pretest',
                 true,
             ),
@@ -108,15 +106,13 @@ class AssessmentBackOfficeTest extends TestCase
             ->assertHasNoActionErrors();
 
         $instrument = AssessmentInstrument::query()->with('items.options')->sole();
+        $this->assertSame($study->id, $instrument->research_study_id);
         $this->assertSame([1], $instrument->items->pluck('position')->all());
         $this->assertSame([1, 2], $instrument->items->sole()->options->pluck('position')->all());
         $this->assertSame(1, $instrument->items->sole()->options->where('is_correct', true)->count());
 
         $profile = StudentProfile::query()->firstOrFail();
-        $participant = ResearchParticipant::create([
-            'research_study_id' => $study->id,
-            'student_profile_id' => $profile->id,
-        ]);
+        $participant = $profile->researchParticipants()->sole();
         Sanctum::actingAs($profile->user);
 
         $session = $this->postJson('/api/v1/learning-sessions', [
@@ -131,14 +127,17 @@ class AssessmentBackOfficeTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('data.title', 'Filament Pretest')
             ->assertJsonPath('data.items.0.prompt', 'Bentuk apa yang mendekati stupa?')
+            ->assertJsonPath('data.items.0.photo_caption', 'Foto stupa Borobudur')
             ->assertJsonPath('data.items.0.options.0.text', 'Setengah bola');
 
+        $this->assertStringEndsWith('/images/assessments/spatial/q01-photo.jpg', (string) $response->json('data.items.0.photo_url'));
+        $this->assertStringEndsWith('/images/assessments/spatial/q01-diagram.png', (string) $response->json('data.items.0.diagram_url'));
+        $this->assertStringEndsWith('/images/assessments/spatial/q01-opt-a.png', (string) $response->json('data.items.0.options.0.image_url'));
         $this->assertStringNotContainsString('is_correct', $response->getContent());
     }
 
     public function test_instrument_form_enforces_correct_answer_semantics(): void
     {
-        $study = ResearchStudy::create(['name' => 'Borobudur Validation']);
         $this->actingAs($this->createUser(UserRole::SuperAdmin));
 
         $this->callFilamentAction(
@@ -146,7 +145,6 @@ class AssessmentBackOfficeTest extends TestCase
             'create',
             fn (array $state): array => $this->instrumentFormState(
                 $state,
-                $study->id,
                 'self_efficacy',
                 true,
             ),
@@ -159,7 +157,6 @@ class AssessmentBackOfficeTest extends TestCase
     /** @param array<string, mixed> $state */
     private function instrumentFormState(
         array $state,
-        int $studyId,
         string $type,
         bool $firstOptionIsCorrect,
     ): array {
@@ -167,7 +164,6 @@ class AssessmentBackOfficeTest extends TestCase
         $optionKey = array_key_first($state['items'][$itemKey]['options']);
 
         return [
-            'research_study_id' => $studyId,
             'type' => $type,
             'title' => $type === 'pretest' ? 'Filament Pretest' : 'Invalid Self-Efficacy',
             'items' => [
@@ -175,13 +171,19 @@ class AssessmentBackOfficeTest extends TestCase
                     'prompt' => $type === 'pretest'
                         ? 'Bentuk apa yang mendekati stupa?'
                         : 'Saya yakin memahami geometri.',
+                    'photo_url' => $type === 'pretest' ? 'images/assessments/spatial/q01-photo.jpg' : null,
+                    'photo_caption' => $type === 'pretest' ? 'Foto stupa Borobudur' : null,
+                    'diagram_url' => $type === 'pretest' ? 'images/assessments/spatial/q01-diagram.png' : null,
+                    'diagram_caption' => null,
                     'options' => [
                         $optionKey => [
                             'text' => $type === 'pretest' ? 'Setengah bola' : 'Setuju',
+                            'image_url' => $type === 'pretest' ? 'images/assessments/spatial/q01-opt-a.png' : null,
                             'is_correct' => $firstOptionIsCorrect,
                         ],
                         (string) Str::uuid() => [
                             'text' => $type === 'pretest' ? 'Kubus' : 'Tidak setuju',
+                            'image_url' => null,
                             'is_correct' => false,
                         ],
                     ],

@@ -15,6 +15,13 @@ class AssessmentInstrument extends Model
         'title',
     ];
 
+    protected static function booted(): void
+    {
+        static::creating(function (self $instrument): void {
+            $instrument->research_study_id ??= ResearchStudy::default()->id;
+        });
+    }
+
     protected function casts(): array
     {
         return [

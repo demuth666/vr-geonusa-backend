@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Domain\Research\Actions\SyncSpatialAssessmentInstruments;
 use App\Domain\Research\Enums\AssessmentType;
 use App\Domain\Research\Models\AssessmentInstrument;
 use App\Domain\Research\Models\AssessmentItem;
@@ -17,80 +18,54 @@ class AssessmentSeeder extends Seeder
             return;
         }
 
-        $study = ResearchStudy::firstOrCreate([
-            'name' => 'VR GeoNusa Borobudur Study',
-        ]);
-        $geometryItems = [
+        $study = ResearchStudy::default();
+
+        app(SyncSpatialAssessmentInstruments::class)->sync($study);
+
+        $selfEfficacyInstrument = AssessmentInstrument::updateOrCreate(
             [
-                'prompt' => 'Bangun ruang apakah yang paling mendekati bentuk stupa utama Borobudur?',
+                'research_study_id' => $study->id,
+                'type' => AssessmentType::SelfEfficacy->value,
+            ],
+            ['title' => 'Kuesioner Efikasi Diri Geometri Borobudur'],
+        );
+
+        $selfEfficacyItems = [
+            [
+                'prompt' => 'Saya yakin dapat mengenali bangun ruang pada struktur Borobudur.',
                 'options' => [
-                    ['text' => 'Setengah bola', 'is_correct' => true],
-                    ['text' => 'Kubus', 'is_correct' => false],
-                    ['text' => 'Balok', 'is_correct' => false],
+                    ['text' => 'Tidak yakin', 'is_correct' => false],
+                    ['text' => 'Cukup yakin', 'is_correct' => false],
+                    ['text' => 'Sangat yakin', 'is_correct' => false],
                 ],
             ],
             [
-                'prompt' => 'Manakah unsur yang merupakan ciri bangun ruang?',
+                'prompt' => 'Saya yakin dapat menjelaskan alasan bentuk geometri yang digunakan.',
                 'options' => [
-                    ['text' => 'Memiliki volume', 'is_correct' => true],
-                    ['text' => 'Hanya memiliki panjang', 'is_correct' => false],
-                    ['text' => 'Tidak memiliki sisi', 'is_correct' => false],
+                    ['text' => 'Tidak yakin', 'is_correct' => false],
+                    ['text' => 'Cukup yakin', 'is_correct' => false],
+                    ['text' => 'Sangat yakin', 'is_correct' => false],
                 ],
             ],
         ];
 
-        foreach ([
-            [AssessmentType::Pretest, 'Pretest Geometri Borobudur', $geometryItems],
-            [AssessmentType::Posttest, 'Posttest Geometri Borobudur', $geometryItems],
-            [
-                AssessmentType::SelfEfficacy,
-                'Kuesioner Efikasi Diri Geometri Borobudur',
+        foreach ($selfEfficacyItems as $itemPosition => $itemData) {
+            $item = AssessmentItem::updateOrCreate(
                 [
-                    [
-                        'prompt' => 'Saya yakin dapat mengenali bangun ruang pada struktur Borobudur.',
-                        'options' => [
-                            ['text' => 'Tidak yakin', 'is_correct' => false],
-                            ['text' => 'Cukup yakin', 'is_correct' => false],
-                            ['text' => 'Sangat yakin', 'is_correct' => false],
-                        ],
-                    ],
-                    [
-                        'prompt' => 'Saya yakin dapat menjelaskan alasan bentuk geometri yang digunakan.',
-                        'options' => [
-                            ['text' => 'Tidak yakin', 'is_correct' => false],
-                            ['text' => 'Cukup yakin', 'is_correct' => false],
-                            ['text' => 'Sangat yakin', 'is_correct' => false],
-                        ],
-                    ],
+                    'assessment_instrument_id' => $selfEfficacyInstrument->id,
+                    'position' => $itemPosition + 1,
                 ],
-            ],
-        ] as [$type, $title, $items]) {
-            $instrument = AssessmentInstrument::updateOrCreate(
-                [
-                    'research_study_id' => $study->id,
-                    'type' => $type->value,
-                ],
-                ['title' => $title],
+                ['prompt' => $itemData['prompt']],
             );
 
-            foreach ($items as $itemPosition => $itemData) {
-                $item = AssessmentItem::updateOrCreate(
+            foreach ($itemData['options'] as $optionPosition => $optionData) {
+                AssessmentOption::updateOrCreate(
                     [
-                        'assessment_instrument_id' => $instrument->id,
-                        'position' => $itemPosition + 1,
+                        'assessment_item_id' => $item->id,
+                        'position' => $optionPosition + 1,
                     ],
-                    ['prompt' => $itemData['prompt']],
+                    $optionData,
                 );
-
-                foreach ($itemData['options'] as $optionPosition => $optionData) {
-                    AssessmentOption::updateOrCreate(
-                        [
-                            'assessment_item_id' => $item->id,
-                            'position' => $optionPosition + 1,
-                        ],
-                        $optionData,
-                    );
-                }
             }
         }
     }

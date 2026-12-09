@@ -182,12 +182,8 @@ class ExplorationCompletionTest extends TestCase
             'name' => "Student {$suffix}",
             'student_number' => "VII-{$suffix}",
         ]);
-        $study = ResearchStudy::create(['name' => "Study {$suffix}"]);
 
-        return [$user, ResearchParticipant::create([
-            'research_study_id' => $study->id,
-            'student_profile_id' => $profile->id,
-        ])];
+        return [$user, $profile->researchParticipants()->sole()];
     }
 
     private function complete(LearningSession $session, string $writeToken)

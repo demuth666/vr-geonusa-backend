@@ -1420,12 +1420,20 @@ components:
           format: date-time
     AssessmentItem:
       type: object
-      required: [id, prompt, position, selected_option_id, options]
+      required: [id, prompt, photo_url, photo_caption, diagram_url, diagram_caption, position, selected_option_id, options]
       properties:
         id:
           type: integer
         prompt:
           type: string
+        photo_url:
+          type: [string, "null"]
+        photo_caption:
+          type: [string, "null"]
+        diagram_url:
+          type: [string, "null"]
+        diagram_caption:
+          type: [string, "null"]
         position:
           type: integer
           minimum: 1
@@ -1437,12 +1445,14 @@ components:
             $ref: "#/components/schemas/AssessmentOption"
     AssessmentOption:
       type: object
-      required: [id, text, position]
+      required: [id, text, image_url, position]
       properties:
         id:
           type: integer
         text:
           type: string
+        image_url:
+          type: [string, "null"]
         position:
           type: integer
           minimum: 1

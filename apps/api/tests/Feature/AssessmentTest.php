@@ -46,7 +46,11 @@ class AssessmentTest extends TestCase
             ->assertJsonPath('data.type', 'pretest')
             ->assertJsonPath('data.status', 'draft')
             ->assertJsonPath('data.items.0.selected_option_id', null)
-            ->assertJsonCount(2, 'data.items');
+            ->assertJsonCount(10, 'data.items');
+
+        $this->assertStringEndsWith('/images/assessments/spatial/q01-photo.jpg', (string) $created->json('data.items.0.photo_url'));
+        $this->assertStringEndsWith('/images/assessments/spatial/q01-diagram.png', (string) $created->json('data.items.0.diagram_url'));
+        $this->assertStringEndsWith('/images/assessments/spatial/q01-opt-a.png', (string) $created->json('data.items.0.options.0.image_url'));
 
         $this->assertStringNotContainsString('is_correct', $created->getContent());
         $this->assertStringNotContainsString('score', $created->getContent());
@@ -85,22 +89,25 @@ class AssessmentTest extends TestCase
             ->findOrFail($attemptId)
             ->instrument
             ->items;
-        $correctOption = $items[0]->options->firstWhere('is_correct', true);
-        $wrongOption = $items[1]->options->firstWhere('is_correct', false);
+        $expectedCorrect = [];
 
-        $this->putJson(
-            "/api/v1/assessment-attempts/{$attemptId}/answers/{$items[0]->id}",
-            ['selected_option_id' => $correctOption->id],
-            ['X-Session-Write-Token' => $writeToken],
-        )
-            ->assertOk()
-            ->assertJsonPath('data.items.0.selected_option_id', $correctOption->id);
+        foreach ($items as $index => $item) {
+            $shouldBeCorrect = $index < 5;
+            $option = $item->options->firstWhere('is_correct', $shouldBeCorrect);
+            $expectedCorrect[] = $shouldBeCorrect;
 
-        $this->putJson(
-            "/api/v1/assessment-attempts/{$attemptId}/answers/{$items[1]->id}",
-            ['selected_option_id' => $wrongOption->id],
-            ['X-Session-Write-Token' => $writeToken],
-        )->assertOk();
+            $response = $this->putJson(
+                "/api/v1/assessment-attempts/{$attemptId}/answers/{$item->id}",
+                ['selected_option_id' => $option->id],
+                ['X-Session-Write-Token' => $writeToken],
+            )->assertOk();
+
+            if ($index === 0) {
+                $response->assertJsonPath('data.items.0.selected_option_id', $option->id);
+            }
+        }
+
+        $firstCorrectOption = $items[0]->options->firstWhere('is_correct', true);
 
         $this->postJson(
             "/api/v1/assessment-attempts/{$attemptId}/submit",
@@ -123,14 +130,14 @@ class AssessmentTest extends TestCase
         $this->assertStringNotContainsString('score', $submitted->getContent());
         $this->assertSame(50, AssessmentAttempt::query()->findOrFail($attemptId)->score);
         $this->assertSame(
-            [true, false],
+            $expectedCorrect,
             AssessmentAnswer::query()->orderBy('assessment_item_id')->pluck('is_correct')->all(),
         );
         $this->assertSame(LearningSessionPhase::Exploration, $session->fresh()->phase);
 
         $this->putJson(
             "/api/v1/assessment-attempts/{$attemptId}/answers/{$items[0]->id}",
-            ['selected_option_id' => $correctOption->id],
+            ['selected_option_id' => $firstCorrectOption->id],
             ['X-Session-Write-Token' => $writeToken],
         )->assertConflict();
 
@@ -198,8 +205,46 @@ class AssessmentTest extends TestCase
         $this->seed(AssessmentSeeder::class);
 
         $this->assertDatabaseCount('assessment_instruments', 3);
-        $this->assertDatabaseCount('assessment_items', 6);
-        $this->assertDatabaseCount('assessment_options', 18);
+        $this->assertDatabaseCount('assessment_items', 22);
+        $this->assertDatabaseCount('assessment_options', 86);
+    }
+
+    public function test_spatial_pretest_and_posttest_have_ten_disjoint_items_with_valid_media_assets(): void
+    {
+        $this->artisan('assessments:sync-spatial')->assertSuccessful();
+
+        $pretest = \App\Domain\Research\Models\AssessmentInstrument::query()
+            ->where('type', 'pretest')
+            ->with('items.options')
+            ->sole();
+        $posttest = \App\Domain\Research\Models\AssessmentInstrument::query()
+            ->where('type', 'posttest')
+            ->with('items.options')
+            ->sole();
+
+        $this->assertCount(10, $pretest->items);
+        $this->assertCount(10, $posttest->items);
+
+        $pretestPrompts = $pretest->items->pluck('prompt')->all();
+        $posttestPrompts = $posttest->items->pluck('prompt')->all();
+        $this->assertSame([], array_values(array_intersect($pretestPrompts, $posttestPrompts)));
+
+        foreach ([$pretest, $posttest] as $instrument) {
+            foreach ($instrument->items as $item) {
+                $this->assertCount(4, $item->options);
+                $this->assertSame(1, $item->options->where('is_correct', true)->count());
+                $this->assertNotNull($item->photo_url);
+                $this->assertNotNull($item->diagram_url);
+                $this->assertFileExists(public_path($item->photo_url));
+                $this->assertFileExists(public_path($item->diagram_url));
+
+                foreach ($item->options as $option) {
+                    if ($option->image_url !== null) {
+                        $this->assertFileExists(public_path($option->image_url));
+                    }
+                }
+            }
+        }
     }
 
     public function test_posttest_is_phase_gated_scored_locked_and_advances_to_self_efficacy(): void
@@ -237,7 +282,7 @@ class AssessmentTest extends TestCase
             ->items;
 
         foreach ($items as $index => $item) {
-            $option = $item->options->firstWhere('is_correct', $index === 0);
+            $option = $item->options->firstWhere('is_correct', $index < 5);
 
             $this->putJson(
                 "/api/v1/assessment-attempts/{$attemptId}/answers/{$item->id}",

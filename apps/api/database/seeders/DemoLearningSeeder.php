@@ -34,9 +34,7 @@ class DemoLearningSeeder extends Seeder
             return;
         }
 
-        $study = ResearchStudy::query()
-            ->where('name', 'VR GeoNusa Borobudur Study')
-            ->first();
+        $study = ResearchStudy::default();
 
         $profile = StudentProfile::query()
             ->whereHas('user', fn ($query) => $query->where('email', 'student@example.test'))

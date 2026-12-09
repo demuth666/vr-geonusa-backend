@@ -11,7 +11,6 @@ use App\Domain\Learning\Enums\LearningSessionPhase;
 use App\Domain\Learning\Models\LearningSession;
 use App\Domain\Learning\Models\Quiz;
 use App\Domain\Research\Models\ResearchParticipant;
-use App\Domain\Research\Models\ResearchStudy;
 use App\Domain\School\Models\School;
 use Database\Seeders\BorobudurSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -171,15 +170,9 @@ class LearningSessionTest extends TestCase
             'name' => "Student {$suffix}",
             'student_number' => "VII-{$suffix}",
         ]);
-        $study = ResearchStudy::firstOrCreate([
-            'name' => 'VR GeoNusa Borobudur Study',
-        ]);
-        $participant = ResearchParticipant::create([
-            'research_study_id' => $study->id,
-            'student_profile_id' => $profile->id,
-        ]);
+        $participant = $profile->researchParticipants()->sole();
         app(ManageLearningExperienceRevision::class)->createAndPublish(
-            $study->id,
+            $participant->research_study_id,
             [PanoramaNode::query()->firstOrFail()->id],
             [HeritageObject::query()->sole()->id],
             [Quiz::query()->sole()->id],
