@@ -21,11 +21,16 @@ class AssessmentAttemptResource extends JsonResource
             'items' => $this->instrument->items->map(fn ($item) => [
                 'id' => $item->id,
                 'prompt' => $item->prompt,
+                'photo_url' => $item->photoUrl(),
+                'photo_caption' => $item->photo_caption,
+                'diagram_url' => $item->diagramUrl(),
+                'diagram_caption' => $item->diagram_caption,
                 'position' => $item->position,
                 'selected_option_id' => $answers->get($item->id)?->selected_option_id,
                 'options' => $item->options->map(fn ($option) => [
                     'id' => $option->id,
                     'text' => $option->text,
+                    'image_url' => $option->imageUrl(),
                     'position' => $option->position,
                 ])->values(),
             ])->values(),

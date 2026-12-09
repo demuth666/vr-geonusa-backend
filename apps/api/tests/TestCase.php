@@ -7,8 +7,6 @@ use App\Domain\Identity\Models\StudentProfile;
 use App\Domain\Identity\Models\User;
 use App\Domain\Learning\Enums\LearningSessionPhase;
 use App\Domain\Learning\Models\LearningSession;
-use App\Domain\Research\Models\ResearchParticipant;
-use App\Domain\Research\Models\ResearchStudy;
 use App\Domain\School\Models\School;
 use Closure;
 use Filament\Actions\Testing\TestAction;
@@ -52,11 +50,7 @@ abstract class TestCase extends BaseTestCase
             'name' => ucfirst($prefix)." Student {$suffix}",
             'student_number' => strtoupper($prefix)."-{$suffix}",
         ]);
-        $study = ResearchStudy::firstOrCreate(['name' => 'VR GeoNusa Borobudur Study']);
-        $participant = ResearchParticipant::create([
-            'research_study_id' => $study->id,
-            'student_profile_id' => $profile->id,
-        ]);
+        $participant = $profile->researchParticipants()->sole();
         $writeToken = str_pad($suffix, 64, 'x');
         $session = LearningSession::create([
             'research_participant_id' => $participant->id,

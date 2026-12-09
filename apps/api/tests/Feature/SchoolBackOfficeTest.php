@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Domain\Identity\Enums\UserRole;
 use App\Domain\Identity\Models\StudentProfile;
 use App\Domain\Identity\Models\User;
+use App\Domain\Research\Models\ResearchParticipant;
 use App\Domain\School\Models\Classroom;
 use App\Domain\School\Models\School;
 use App\Filament\Resources\Classrooms\ClassroomResource;
@@ -134,7 +135,9 @@ class SchoolBackOfficeTest extends TestCase
 
         $student = User::query()->where('email', 'filament-student@example.test')->sole();
         $profile = $student->studentProfile()->sole();
+        $participant = $profile->researchParticipants()->sole();
         $this->assertSame(UserRole::Student, $student->role);
+        $this->assertMatchesRegularExpression('/^RSP-[A-Z0-9]{6}$/', $participant->respondent_code);
 
         $this->callFilamentAction(
             Livewire::test(ManageClassrooms::class),
@@ -163,6 +166,7 @@ class SchoolBackOfficeTest extends TestCase
             'password' => 'student-secret',
         ])
             ->assertOk()
+            ->assertJsonPath('data.user.respondent_code', $participant->respondent_code)
             ->assertJsonPath('data.user.student_profile.name', 'Siswa Filament Diperbarui')
             ->assertJsonPath('data.user.student_profile.student_number', 'VIII-002')
             ->assertJsonPath('data.user.student_profile.school.name', 'SMP Filament')
@@ -175,6 +179,7 @@ class SchoolBackOfficeTest extends TestCase
         $this->assertDatabaseMissing('users', ['id' => $student->id]);
         $this->assertDatabaseMissing('student_profiles', ['id' => $profile->id]);
         $this->assertDatabaseMissing('classroom_members', ['student_profile_id' => $profile->id]);
+        $this->assertNull(ResearchParticipant::query()->findOrFail($participant->id)->student_profile_id);
     }
 
     public function test_classroom_rejects_students_from_another_school(): void

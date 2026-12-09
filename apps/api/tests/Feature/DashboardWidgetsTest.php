@@ -252,7 +252,7 @@ class DashboardWidgetsTest extends TestCase
             'student_number' => "NIS-{$suffix}",
         ]);
 
-        return ResearchParticipant::create([
+        return ResearchParticipant::firstOrCreate([
             'research_study_id' => $study->id,
             'student_profile_id' => $profile->id,
         ]);

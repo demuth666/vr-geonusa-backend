@@ -3,6 +3,7 @@
 namespace App\Domain\Identity\Models;
 
 use App\Domain\Research\Models\ResearchParticipant;
+use App\Domain\Research\Models\ResearchStudy;
 use App\Domain\School\Models\Classroom;
 use App\Domain\School\Models\School;
 use Illuminate\Database\Eloquent\Model;
@@ -18,6 +19,16 @@ class StudentProfile extends Model
         'name',
         'student_number',
     ];
+
+    protected static function booted(): void
+    {
+        static::created(function (self $profile): void {
+            ResearchParticipant::firstOrCreate([
+                'research_study_id' => ResearchStudy::default()->id,
+                'student_profile_id' => $profile->id,
+            ]);
+        });
+    }
 
     public function user(): BelongsTo
     {

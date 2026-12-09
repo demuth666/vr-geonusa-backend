@@ -4,6 +4,7 @@ namespace App\Filament\Resources\AssessmentInstruments;
 
 use App\Domain\Research\Enums\AssessmentType;
 use App\Domain\Research\Models\AssessmentInstrument;
+use App\Domain\Research\Models\ResearchStudy;
 use App\Domain\Research\Rules\ValidAssessmentItems;
 use App\Filament\Resources\AssessmentInstruments\Pages\ManageAssessmentInstruments;
 use Filament\Actions\DeleteAction;
@@ -38,12 +39,6 @@ class AssessmentInstrumentResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Select::make('research_study_id')
-                ->label('Studi Penelitian')
-                ->relationship('researchStudy', 'name')
-                ->required()
-                ->searchable()
-                ->preload(),
             Select::make('type')
                 ->label('Jenis')
                 ->options([
@@ -56,9 +51,10 @@ class AssessmentInstrumentResource extends Resource
                     table: AssessmentInstrument::class,
                     column: 'type',
                     ignoreRecord: true,
-                    modifyRuleUsing: fn (Unique $rule, Get $get): Unique => $rule
-                        ->where('research_study_id', $get('research_study_id')),
-                ),
+                    modifyRuleUsing: fn (Unique $rule, ?AssessmentInstrument $record): Unique => $rule
+                        ->where('research_study_id', $record?->research_study_id ?? ResearchStudy::default()->id),
+                )
+                ->columnSpanFull(),
             TextInput::make('title')
                 ->label('Judul')
                 ->required()
@@ -72,6 +68,20 @@ class AssessmentInstrumentResource extends Resource
                         ->label('Pertanyaan')
                         ->required()
                         ->columnSpanFull(),
+                    TextInput::make('photo_url')
+                        ->label('Path / URL Foto Candi')
+                        ->maxLength(255)
+                        ->placeholder('images/assessments/spatial/q01-photo.jpg'),
+                    TextInput::make('photo_caption')
+                        ->label('Keterangan Foto')
+                        ->maxLength(255),
+                    TextInput::make('diagram_url')
+                        ->label('Path / URL Gambar Skema')
+                        ->maxLength(255)
+                        ->placeholder('images/assessments/spatial/q01-diagram.png'),
+                    TextInput::make('diagram_caption')
+                        ->label('Keterangan Skema')
+                        ->maxLength(255),
                     Repeater::make('options')
                         ->label('Pilihan Jawaban')
                         ->relationship()
@@ -80,15 +90,20 @@ class AssessmentInstrumentResource extends Resource
                                 ->label('Teks Pilihan')
                                 ->required()
                                 ->maxLength(255),
+                            TextInput::make('image_url')
+                                ->label('Path / URL Gambar Pilihan')
+                                ->maxLength(255)
+                                ->placeholder('images/assessments/spatial/q01-opt-a.png'),
                             Toggle::make('is_correct')
                                 ->label('Jawaban Benar'),
                         ])
                         ->orderColumn('position')
                         ->minItems(2)
                         ->required()
-                        ->columns(2)
+                        ->columns(3)
                         ->columnSpanFull(),
                 ])
+                ->columns(2)
                 ->orderColumn('position')
                 ->minItems(1)
                 ->required()
@@ -106,10 +121,6 @@ class AssessmentInstrumentResource extends Resource
             ->columns([
                 TextColumn::make('title')
                     ->label('Judul')
-                    ->searchable()
-                    ->sortable(),
-                TextColumn::make('researchStudy.name')
-                    ->label('Studi Penelitian')
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('type')

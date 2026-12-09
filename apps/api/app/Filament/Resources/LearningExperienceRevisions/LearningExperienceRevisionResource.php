@@ -22,6 +22,8 @@ class LearningExperienceRevisionResource extends Resource
 {
     protected static ?string $model = LearningExperienceRevision::class;
 
+    protected static bool $shouldRegisterNavigation = false;
+
     protected static string|\BackedEnum|null $navigationIcon = Heroicon::OutlinedAcademicCap;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Pembelajaran';
@@ -33,10 +35,6 @@ class LearningExperienceRevisionResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Select::make('research_study_id')
-                ->relationship('researchStudy', 'name')
-                ->required()
-                ->disabledOn('edit'),
             Select::make('required_panorama_node_ids')
                 ->multiple()
                 ->options(PanoramaNode::query()->orderBy('name')->pluck('name', 'id')->all())
@@ -55,7 +53,6 @@ class LearningExperienceRevisionResource extends Resource
     public static function table(Table $table): Table
     {
         return $table->columns([
-            TextColumn::make('researchStudy.name')->label('Studi')->searchable()->sortable(),
             TextColumn::make('version')->label('Versi')->sortable(),
             TextColumn::make('status')->label('Status')->badge(),
             TextColumn::make('published_at')->label('Diterbitkan')->dateTime()->sortable(),
@@ -67,7 +64,6 @@ class LearningExperienceRevisionResource extends Resource
             EditAction::make()
                 ->visible(fn (LearningExperienceRevision $record) => $record->status === 'draft')
                 ->fillForm(fn (LearningExperienceRevision $record) => [
-                    'research_study_id' => $record->research_study_id,
                     'required_panorama_node_ids' => $record->requiredPanoramaNodes()->pluck('panorama_nodes.id')->all(),
                     'required_heritage_object_ids' => $record->requiredHeritageObjects()->pluck('heritage_objects.id')->all(),
                     'required_quiz_ids' => $record->requiredQuizzes()->pluck('quizzes.id')->all(),
