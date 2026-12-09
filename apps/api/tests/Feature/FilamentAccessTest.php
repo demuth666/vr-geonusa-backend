@@ -4,6 +4,12 @@ namespace Tests\Feature;
 
 use App\Domain\Identity\Enums\UserRole;
 use App\Domain\Identity\Models\User;
+use App\Filament\Resources\HeritageSites\HeritageSiteResource;
+use App\Filament\Resources\LearningExperienceRevisions\LearningExperienceRevisionResource;
+use App\Filament\Resources\PanoramaNodes\PanoramaNodeResource;
+use App\Filament\Resources\Questions\QuestionResource;
+use App\Filament\Resources\Quizzes\QuizResource;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -41,6 +47,40 @@ class FilamentAccessTest extends TestCase
         $this->actingAs($user)
             ->get('/admin')
             ->assertOk();
+    }
+
+    #[DataProvider('internalRoles')]
+    public function test_rarely_used_resources_are_hidden_from_sidebar_navigation_but_remain_accessible(UserRole $role): void
+    {
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        $user = User::create([
+            'email' => "nav-{$role->value}@example.test",
+            'password' => 'password',
+            'role' => $role,
+        ]);
+
+        $hiddenResources = [
+            HeritageSiteResource::class,
+            LearningExperienceRevisionResource::class,
+            QuizResource::class,
+            QuestionResource::class,
+        ];
+
+        $response = $this->actingAs($user)
+            ->get('/admin')
+            ->assertOk();
+
+        $this->assertTrue(PanoramaNodeResource::shouldRegisterNavigation());
+        $response->assertSee(PanoramaNodeResource::getUrl('index'), escape: false);
+
+        foreach ($hiddenResources as $resource) {
+            $url = $resource::getUrl('index');
+
+            $this->assertFalse($resource::shouldRegisterNavigation());
+            $response->assertDontSee($url, escape: false);
+            $this->get($url)->assertOk();
+        }
     }
 
     /** @return array<string, array{UserRole}> */

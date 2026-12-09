@@ -18,6 +18,8 @@ class HeritageSiteResource extends Resource
 {
     protected static ?string $model = HeritageSite::class;
 
+    protected static bool $shouldRegisterNavigation = false;
+
     protected static string|\BackedEnum|null $navigationIcon = Heroicon::OutlinedBuildingLibrary;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Konten Warisan Budaya';

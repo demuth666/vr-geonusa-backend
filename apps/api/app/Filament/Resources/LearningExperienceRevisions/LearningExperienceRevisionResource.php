@@ -22,6 +22,8 @@ class LearningExperienceRevisionResource extends Resource
 {
     protected static ?string $model = LearningExperienceRevision::class;
 
+    protected static bool $shouldRegisterNavigation = false;
+
     protected static string|\BackedEnum|null $navigationIcon = Heroicon::OutlinedAcademicCap;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Pembelajaran';
